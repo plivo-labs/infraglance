@@ -1,0 +1,19 @@
+# Copy to config.yaml and point INFRAGLANCE_CONFIG at it.
+# With no config file at all, Infraglance starts in demo mode on sample data.
+
+# true = serve built-in sample data and never call AWS.
+demo: false
+
+# How often the collector refreshes the snapshot.
+poll_interval_minutes: 15
+
+# Resources are grouped by the value of this tag (for example a service or team name).
+# Cost is reported per group, and resources without the tag are listed as "not tagged".
+group_by_tag: service
+
+# The AWS accounts to read. Infraglance only ever needs read-only access.
+accounts:
+  - name: dev
+    # Omit role_arn to use the credentials the process already has.
+    role_arn: arn:aws:iam::111111111111:role/infraglance-readonly
+    regions: [us-east-1]

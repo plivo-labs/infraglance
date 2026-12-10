@@ -1,0 +1,122 @@
+:root {
+  --bg: #f5f6f8;
+  --surface: #fff;
+  --ink: #191919;
+  --dim: #666;
+  --line: #e7e7e7;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --off: #b5b5b5;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  font-size: 16px;
+  margin: 0;
+}
+main {
+  padding: 24px 28px;
+  max-width: 1200px;
+}
+.dim {
+  color: var(--dim);
+}
+.right {
+  margin-left: auto;
+}
+.badge {
+  background: #fff8e6;
+  border: 1px solid #f5dfa6;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.error {
+  background: #fdf1f1;
+  border: 1px solid #f3c4c4;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 18px;
+  color: var(--dim);
+}
+.tile b {
+  display: block;
+  font-size: 28px;
+  color: var(--ink);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim);
+  text-transform: capitalize;
+}
+th,
+td {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.name {
+  font-weight: 500;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  margin-right: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+}
+.icon.ok {
+  background: var(--good);
+}
+.icon.warn {
+  background: var(--warning);
+  color: #0b0b0b;
+}
+.icon.bad {
+  background: var(--critical);
+}
+.icon.off {
+  background: var(--off);
+}

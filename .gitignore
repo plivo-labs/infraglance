@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Local data and config (never commit a real config: it names your accounts)
+/data/
+backend/data/
+config.yaml
+.env
+
+.DS_Store

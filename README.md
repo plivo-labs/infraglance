@@ -1,1 +1,60 @@
-# infraglance
+# Infraglance
+
+One page to see your AWS infrastructure: what exists, how it is connected, whether it is healthy, what it costs,
+and who can reach it. A small self-hosted service that reads your accounts with read-only access and refreshes
+every 15 minutes.
+
+> **Status: early development.** Today only demo mode works, on built-in sample data. The AWS collectors, the
+> map, cost and access views are being built.
+
+## Try it (demo mode, no AWS account needed)
+
+```sh
+docker build -t infraglance:local .
+docker run --rm -p 8080:8080 infraglance:local
+```
+
+Open http://localhost:8080. With no config file, Infraglance serves sample data and never calls AWS.
+
+## Configuration
+
+Everything specific to your organisation lives in one YAML file; see [config.example.yaml](config.example.yaml).
+Point `INFRAGLANCE_CONFIG` at it:
+
+```sh
+docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/etc/infraglance/config.yaml:ro" \
+  -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance:local
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `demo` | `false` | Serve sample data and never call AWS. On by default when there is no config file. |
+| `poll_interval_minutes` | `15` | How often the snapshot is refreshed. |
+| `group_by_tag` | `service` | Resources are grouped, and cost is reported, by the value of this tag. |
+| `accounts` | | The accounts and regions to read. `role_arn` is optional: without it the process's own credentials are used. |
+
+The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every
+refresh, so the volume does not need a backup.
+
+## How it works
+
+- A **collector** runs inside the app on a schedule. It has one module per AWS service, and each returns
+  resources and connections in one common format ([models.py](backend/infraglance/models.py)).
+- The result is stored as a single **snapshot**. If a refresh fails, the last good snapshot stays.
+- The **API** serves the snapshot and the **UI** only ever reads it, so pages are fast and never call AWS.
+
+## Development
+
+Needs [uv](https://docs.astral.sh/uv/) and Node 22.
+
+```sh
+make api     # the API on :8000, in demo mode, with reload
+make ui      # the UI on :5173, proxying /api to :8000
+make test    # backend tests
+make lint    # ruff + TypeScript type check
+make image   # build the Docker image
+```
+
+## Licence
+
+Apache 2.0. See [LICENSE](LICENSE).
