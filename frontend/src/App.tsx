@@ -52,6 +52,16 @@ export function App() {
         {!snapshot && !error && <p className="dim">Loading…</p>}
         {snapshot && (
           <>
+            {snapshot.errors.length > 0 && (
+              <div className="error">
+                <b>Some resources are missing.</b> These collectors failed in the last refresh:
+                <ul>
+                  {snapshot.errors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="tiles">
               <div className="tile">
                 <b>{snapshot.resources.length}</b>Resources
@@ -71,6 +81,7 @@ export function App() {
                 <tr>
                   <th>Name</th>
                   <th>Type</th>
+                  <th>Region</th>
                   <th>{snapshot.group_by_tag}</th>
                   <th>Health</th>
                   <th>Status</th>
@@ -82,6 +93,7 @@ export function App() {
                   <tr key={r.id}>
                     <td className="name">{r.name}</td>
                     <td>{r.type.toUpperCase()}</td>
+                    <td>{r.region}</td>
                     <td>{r.group ?? <span className="dim">Not tagged</span>}</td>
                     <td>
                       <span className={`icon ${r.health}`}>{HEALTH[r.health].icon}</span>

@@ -1,0 +1,78 @@
+"""What every collector is given and what it returns."""
+
+import threading
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any
+
+import boto3
+from botocore.config import Config as BotoConfig
+
+from infraglance.models import Connection, Health, Resource
+
+_BOTO = BotoConfig(retries={"mode": "standard", "total_max_attempts": 5}, connect_timeout=5, read_timeout=20)
+
+_CLIENT_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class Context:
+    account: str  # the account's name in the config
+    account_id: str
+    region: str
+    group_by_tag: str
+    session: boto3.Session
+
+    def client(self, service: str) -> Any:
+        # Clients may be shared between threads once made, but a Session is not safe to make them from concurrently.
+        with _CLIENT_LOCK:
+            return self.session.client(service, region_name=self.region, config=_BOTO)
+
+    def resource(
+        self,
+        *,
+        id: str,
+        type: str,
+        name: str,
+        health: Health,
+        status: str,
+        tags: dict[str, str],
+        details: dict[str, str] | None = None,
+    ) -> Resource:
+        """A Resource with the account, region and group filled in."""
+        return Resource(
+            id=id,
+            type=type,
+            name=name,
+            account=self.account,
+            region=self.region,
+            group=tags.get(self.group_by_tag) or None,
+            health=health,
+            status=status,
+            tags=tags,
+            details=details or {},
+        )
+
+
+@dataclass
+class Collected:
+    resources: list[Resource] = field(default_factory=list)
+    connections: list[Connection] = field(default_factory=list)
+
+
+def tag_dict(tags: list[dict[str, str]] | None, key: str = "Key", value: str = "Value") -> dict[str, str]:
+    """AWS returns tags as a list of pairs, under different key names per service."""
+    return {t[key]: t.get(value, "") for t in tags or []}
+
+
+def batches(items: list, size: int):
+    for i in range(0, len(items), size):
+        yield items[i : i + size]
+
+
+def parallel[T, R](fn: Callable[[T], R], items: Iterable[T], workers: int = 8) -> list[R]:
+    """fn over items on a few threads, results in input order. AWS calls are slow and independent, and boto3
+    clients are safe to share between threads. The first exception is raised, as in a plain loop."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(fn, items))

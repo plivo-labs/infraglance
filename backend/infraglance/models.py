@@ -20,6 +20,7 @@ class Resource(BaseModel):
     issue: str | None = None  # why it is not healthy, when it is not
     cost_mtd: float | None = None  # month to date, USD; None = unknown
     tags: dict[str, str] = {}
+    details: dict[str, str] = {}  # facts specific to the type: instance type, engine, cluster, ...
 
 
 class Connection(BaseModel):
@@ -35,3 +36,4 @@ class Snapshot(BaseModel):
     group_by_tag: str
     resources: list[Resource]
     connections: list[Connection]
+    errors: list[str] = []  # collectors that failed in this run; their resources are missing

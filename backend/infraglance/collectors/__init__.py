@@ -1,29 +1,18 @@
 """Collectors: one module per AWS service, each returning resources and connections in the snapshot format.
 
-To add a resource type, write a module with a `collect(ctx)` function and append it to COLLECTORS."""
+To add a resource type, write a module with a `collect(ctx) -> Collected` function and add it to COLLECTORS."""
 
-from dataclasses import dataclass, field
-from typing import Protocol
+from collections.abc import Callable
 
-from infraglance.config import Account
-from infraglance.models import Connection, Resource
+from infraglance.collectors import alb, ec2, ecs, rds, sqs
+from infraglance.collectors.base import Collected, Context
 
+COLLECTORS: dict[str, Callable[[Context], Collected]] = {
+    "alb": alb.collect,
+    "ec2": ec2.collect,
+    "ecs": ecs.collect,
+    "rds": rds.collect,
+    "sqs": sqs.collect,
+}
 
-@dataclass(frozen=True)
-class Context:
-    account: Account
-    region: str
-    group_by_tag: str
-
-
-@dataclass
-class Collected:
-    resources: list[Resource] = field(default_factory=list)
-    connections: list[Connection] = field(default_factory=list)
-
-
-class Collector(Protocol):
-    def collect(self, ctx: Context) -> Collected: ...
-
-
-COLLECTORS: list[Collector] = []
+__all__ = ["COLLECTORS", "Collected", "Context"]
