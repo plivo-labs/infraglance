@@ -13,6 +13,7 @@ export interface Resource {
   issue: string | null
   cost_mtd: number | null
   tags: Record<string, string>
+  details: Record<string, string>
 }
 
 export interface Connection {
@@ -28,6 +29,7 @@ export interface Snapshot {
   group_by_tag: string
   resources: Resource[]
   connections: Connection[]
+  errors: string[]
 }
 
 export interface Meta {

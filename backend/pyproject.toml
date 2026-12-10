@@ -9,10 +9,16 @@ dependencies = [
   "uvicorn[standard]>=0.30",
   "pydantic>=2.7",
   "pyyaml>=6",
+  "boto3>=1.35",
 ]
 
 [dependency-groups]
-dev = ["pytest", "httpx2", "ruff"]
+dev = [
+    "pytest",
+    "httpx2",
+    "ruff",
+    "moto[ec2,ecs,elbv2,rds,sqs,sts]>=5",
+]
 
 [build-system]
 requires = ["hatchling"]

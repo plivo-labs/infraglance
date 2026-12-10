@@ -1,0 +1,49 @@
+"""RDS database instances (Aurora instances included)."""
+
+from infraglance.collectors.base import Collected, Context, tag_dict
+from infraglance.models import Health
+
+_OFF = {"stopped", "stopping"}
+_BAD = {
+    "failed",
+    "storage-full",
+    "inaccessible-encryption-credentials",
+    "incompatible-network",
+    "incompatible-parameters",
+    "incompatible-restore",
+    "restore-error",
+}
+
+
+def _health(status: str) -> Health:
+    if status == "available":
+        return "ok"
+    if status in _OFF:
+        return "off"
+    return "bad" if status in _BAD else "warn"  # anything else is a transition: backing-up, modifying, ...
+
+
+def collect(ctx: Context) -> Collected:
+    rds = ctx.client("rds")
+    out = Collected()
+    for db in rds.get_paginator("describe_db_instances").paginate().search("DBInstances[]"):
+        status = db["DBInstanceStatus"]
+        engine = f"{db['Engine']} {db.get('EngineVersion', '')}".strip()
+        out.resources.append(
+            ctx.resource(
+                id=db["DBInstanceArn"],
+                type="rds",
+                name=db["DBInstanceIdentifier"],
+                health=_health(status),
+                status=f"{status.replace('-', ' ').capitalize()} · {engine} · {db['DBInstanceClass']}",
+                tags=tag_dict(db.get("TagList")),
+                details={
+                    "engine": engine,
+                    "instance_class": db["DBInstanceClass"],
+                    "multi_az": str(db.get("MultiAZ", False)).lower(),
+                    "publicly_accessible": str(db.get("PubliclyAccessible", False)).lower(),
+                    "endpoint": db.get("Endpoint", {}).get("Address", ""),
+                },
+            )
+        )
+    return out
