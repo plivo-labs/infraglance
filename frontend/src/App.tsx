@@ -2,28 +2,27 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
 import { HealthIcon, Icon, ICON, TypeTag } from './components'
+import { CostPage } from './Cost'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
 import { ago, type Filters, NO_FILTERS, NOT_LINKED, search } from './lib'
 import { InfraMap } from './Map'
 import { Overview } from './Overview'
 
-type Page = 'overview' | 'map' | 'inventory'
+type Page = 'overview' | 'map' | 'inventory' | 'cost'
 
 const NAV: { page: Page; label: string; icon: string }[] = [
   { page: 'overview', label: 'Overview', icon: ICON.overview },
   { page: 'map', label: 'Map', icon: ICON.map },
   { page: 'inventory', label: 'Inventory', icon: ICON.inventory },
+  { page: 'cost', label: 'Cost', icon: ICON.cost },
 ]
-const SOON: { label: string; icon: string }[] = [
-  { label: 'Cost', icon: ICON.cost },
-  { label: 'Access', icon: ICON.access },
-]
+const SOON: { label: string; icon: string }[] = [{ label: 'Access', icon: ICON.access }]
 
 type Theme = 'light' | 'dark'
 const THEME_KEY = 'infraglance-theme'
 
-const PAGES: Page[] = ['overview', 'map', 'inventory']
+const PAGES: Page[] = ['overview', 'map', 'inventory', 'cost']
 const pageFromHash = (): Page => PAGES.find((p) => location.hash === `#${p}`) ?? 'overview'
 
 export function App() {
@@ -239,6 +238,7 @@ export function App() {
                   onInventory={() => showFiltered({ ...NO_FILTERS, linked: NOT_LINKED })}
                 />
               )}
+              {page === 'cost' && <CostPage snapshot={snapshot} onFilter={showFiltered} />}
               {page === 'inventory' && (
                 <Inventory snapshot={snapshot} filters={filters} onFilter={setFilters} onOpen={setOpenId} />
               )}

@@ -1,12 +1,13 @@
 """Sample data for demo mode: a small made-up shop, so the UI can be tried without an AWS account."""
 
-from datetime import datetime
+from collections import defaultdict
+from datetime import datetime, timedelta
 
-from infraglance.models import Connection, Resource, Snapshot
+from infraglance.models import Connection, Cost, CostLine, DayCost, Resource, Snapshot
 
 ACCOUNT, REGION = "demo", "us-east-1"
 
-# id, type, name, group, health, status, cost month-to-date, issue
+# id, type, name, group, health, status, what it costs in a full month, issue
 # fmt: off
 _RESOURCES = [
     ("alb-public", "alb", "public-alb", "shared", "ok", "3 of 3 target groups healthy", 86, None),
@@ -60,6 +61,52 @@ _CONNECTIONS = [
     ("orders-queue", "orders-dlq", "failed messages go to", False),
 ]
 
+_AWS_SERVICE = {
+    "alb": "Elastic Load Balancing",
+    "ecs": "Elastic Container Service",
+    "ec2": "EC2 - Compute",
+    "rds": "Relational Database Service",
+    "redis": "ElastiCache",
+    "sqs": "Simple Queue Service",
+}
+
+
+def _cost(now: datetime) -> Cost:
+    """Made-up spend that agrees with the resources above: the month so far is the monthly figure pro rata."""
+    today = now.date()
+    elapsed = (today.day - 1) / 30  # share of this month that is complete
+    by_group, by_service, untagged = defaultdict(float), defaultdict(float), defaultdict(float)
+    for _, type_, _, group, _, _, monthly, _ in _RESOURCES:
+        by_group[group] += monthly
+        by_service[_AWS_SERVICE[type_]] += monthly
+        if group is None:
+            untagged[_AWS_SERVICE[type_]] += monthly
+
+    def lines(totals: dict) -> list[CostLine]:
+        return sorted(
+            (
+                CostLine(name=n, last_month=round(m * 0.94, 2), month_to_date=round(m * elapsed, 2))
+                for n, m in totals.items()
+            ),
+            key=lambda line: -line.last_month,
+        )
+
+    month = sum(by_service.values())
+    return Cost(
+        collected_at=now,
+        through=today - timedelta(days=1),
+        month_to_date=round(month * elapsed, 2),
+        last_month=round(month * 0.94, 2),
+        by_group=lines(by_group),
+        by_service=lines(by_service),
+        untagged_by_service=lines(untagged),
+        # A gentle weekly rhythm: a little cheaper at weekends.
+        daily=[
+            DayCost(day=day, amount=round(month / 30 * (0.9 if day.weekday() >= 5 else 1.04), 2))
+            for day in (today - timedelta(days=n) for n in range(30, 0, -1))
+        ],
+    )
+
 
 def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
     resources = [
@@ -73,15 +120,19 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
             health=health,
             status=status,
             issue=issue,
-            cost_mtd=cost,
             alarms=["shop-db-cpu-high"] if id_ == "shop-db" else [],
             tags={group_by_tag: group} if group else {},
         )
-        for id_, type_, name, group, health, status, cost, issue in _RESOURCES
+        for id_, type_, name, group, health, status, _, issue in _RESOURCES
     ]
     connections = [
         Connection(source=s, target=t, label=label, inferred=inferred) for s, t, label, inferred in _CONNECTIONS
     ]
     return Snapshot(
-        collected_at=now, demo=True, group_by_tag=group_by_tag, resources=resources, connections=connections
+        collected_at=now,
+        demo=True,
+        group_by_tag=group_by_tag,
+        resources=resources,
+        connections=connections,
+        cost=_cost(now),
     )

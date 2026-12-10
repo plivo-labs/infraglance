@@ -7,6 +7,11 @@ demo: false
 # How often the collector refreshes the snapshot.
 poll_interval_minutes: 15
 
+# How often cost is read from AWS Cost Explorer. Its figures change about once a day and every request is billed
+# ($0.01; four per account per refresh), so this is far slower than the snapshot. 0 = no cost at all.
+# Needs the ce:GetCostAndUsage permission, and the grouping tag activated as a cost allocation tag.
+cost_refresh_hours: 24
+
 # Resources are grouped by the value of this tag (for example a service or team name).
 # Cost is reported per group, and resources without the tag are listed as "not tagged".
 group_by_tag: service

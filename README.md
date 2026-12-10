@@ -5,8 +5,8 @@ and who can reach it. A small self-hosted service that reads your accounts with 
 every 15 minutes.
 
 > **Status: early development.** Working today: the inventory of load balancers, EC2 instances, ECS services,
-> RDS instances and SQS queues, a map of how they connect, and health for each one (state, load balancer targets,
-> dead-letter queues and firing CloudWatch alarms). Cost and access are being built.
+> RDS instances and SQS queues, a map of how they connect, health for each one (state, load balancer targets,
+> dead-letter queues and firing CloudWatch alarms), and cost by tag and by AWS service. Access is being built.
 
 ## Try it (demo mode, no AWS account needed)
 
@@ -34,6 +34,7 @@ Where mounting a file is awkward, such as a container service, put the same YAML
 | `demo` | `false` | Serve sample data and never call AWS. On by default when there is no config file. |
 | `poll_interval_minutes` | `15` | How often the snapshot is refreshed. |
 | `group_by_tag` | `service` | Resources are grouped, and cost is reported, by the value of this tag. |
+| `cost_refresh_hours` | `24` | How often cost is read from AWS Cost Explorer, which bills $0.01 per request (four per account per refresh). `0` switches cost off. |
 | `accounts` | | The accounts and regions to read. `role_arn` is optional: without it the process's own credentials are used. |
 
 The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every

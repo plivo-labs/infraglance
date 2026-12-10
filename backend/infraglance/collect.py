@@ -3,16 +3,17 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-from infraglance import aws, demo, health
+from infraglance import aws, cost, demo, health
 from infraglance.collectors import COLLECTORS, Collected, Context, Facts
 from infraglance.collectors.base import parallel
 from infraglance.config import Config
 from infraglance.links import LINKERS
-from infraglance.models import Connection, Resource, Snapshot
+from infraglance.models import Connection, Cost, Resource, Snapshot
 from infraglance.store import Store
 
 log = logging.getLogger("infraglance.collect")
@@ -63,12 +64,36 @@ def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list
     return resources, connections, unmatched_alarms, errors
 
 
-def collect_once(cfg: Config) -> Snapshot:
+def collect_cost(cfg: Config, sessions: dict[str, boto3.Session], previous: Cost | None, now: datetime):
+    """The accounts' cost and the errors met getting it. Cost Explorer bills per request and its figures move
+    about once a day, so the previous answer is reused until it is cost_refresh_hours old.
+
+    If any account fails, the previous answer is kept whole: a total over some of the accounts would mislead."""
+    if not cfg.cost_refresh_hours or not sessions:
+        return None, []
+    if previous and now - previous.collected_at < timedelta(hours=cfg.cost_refresh_hours):
+        return previous, []
+
+    def run(item: tuple[str, boto3.Session]) -> Cost | str:
+        name, session = item
+        try:
+            return cost.collect(cost.client(session), cfg.group_by_tag, now)
+        except (BotoCoreError, ClientError) as e:
+            log.exception("cost failed for account %s", name)
+            return f"{name} cost: {e}"
+
+    got = parallel(run, sessions.items())
+    errors = [g for g in got if isinstance(g, str)]
+    return (previous if errors else cost.merge([g for g in got if isinstance(g, Cost)])), errors
+
+
+def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
+    """A fresh snapshot. The previous one is only consulted for its cost, which is refreshed less often."""
     now = datetime.now(UTC)
     if cfg.demo:
         return demo.snapshot(now, cfg.group_by_tag)
 
-    regions, errors = [], []
+    regions, errors, sessions = [], [], {}
     for account in cfg.accounts:
         try:
             session = aws.session_for(account)
@@ -77,6 +102,7 @@ def collect_once(cfg: Config) -> Snapshot:
             log.exception("no credentials for account %s", account.name)
             errors.append(f"{account.name}: could not get credentials ({e})")
             continue
+        sessions[account.name] = session
         regions += [Context(account.name, account_id, region, cfg.group_by_tag, session) for region in account.regions]
 
     resources, connections, unmatched_alarms = [], [], []
@@ -91,12 +117,15 @@ def collect_once(cfg: Config) -> Snapshot:
     # A connection may point outside what was collected (a queue in another account, say): it cannot be drawn.
     known = {r.id for r in resources}
     connections = [c for c in connections if c.source in known and c.target in known]
+    spend, failed = collect_cost(cfg, sessions, previous.cost if previous else None, now)
+    errors += failed
     return Snapshot(
         collected_at=now,
         group_by_tag=cfg.group_by_tag,
         resources=resources,
         connections=connections,
         unmatched_alarms=unmatched_alarms,
+        cost=spend,
         errors=errors,
     )
 
@@ -105,7 +134,8 @@ async def run_forever(cfg: Config, store: Store) -> None:
     """Refreshes the stored snapshot every poll interval. A failed run keeps the last good snapshot."""
     while True:
         try:
-            snapshot = await asyncio.to_thread(collect_once, cfg)
+            previous = await asyncio.to_thread(store.latest)
+            snapshot = await asyncio.to_thread(collect_once, cfg, previous)
             await asyncio.to_thread(store.save, snapshot)
             log.info(
                 "snapshot saved: %d resources, %d connections, %d errors",
