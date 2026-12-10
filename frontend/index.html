@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M9.300 11.300l5.400-2.900M9.300 12.700l5.400 2.900' stroke='%23fff' stroke-width='1.500'/%3E%3Ccircle cx='7.500' cy='12' r='2.200' fill='%23fff'/%3E%3Ccircle cx='16.500' cy='7.500' r='2.200' fill='%23fff'/%3E%3Ccircle cx='16.500' cy='16.500' r='2.200' fill='%23fff'/%3E%3C/svg%3E"
+    />
     <title>Infraglance</title>
+    <script>
+      // Set the theme before the first paint so the page never flashes the wrong one.
+      // A saved choice wins; otherwise follow the system setting.
+      ;(function () {
+        var saved = null
+        try {
+          saved = localStorage.getItem('infraglance-theme')
+        } catch (e) {}
+        var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
