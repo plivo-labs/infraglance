@@ -133,6 +133,19 @@ export function Overview({ snapshot, onFilter, onOpen }: Props) {
             )}
             {problems.length === 0 && <li className="empty">Nothing is {HEALTH.bad.label.toLowerCase()} or degraded.</li>}
           </ul>
+          {snapshot.unmatched_alarms.length > 0 && (
+            <div className="other-alarms">
+              <div className="sec">Other firing alarms ({snapshot.unmatched_alarms.length})</div>
+              <p className="sub">These belong to nothing Infraglance collects.</p>
+              <ul className="plain">
+                {snapshot.unmatched_alarms.map((a) => (
+                  <li key={a} className="wrap">
+                    {a}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
     </>

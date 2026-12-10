@@ -11,6 +11,7 @@ export interface Resource {
   health: Health
   status: string
   issue: string | null
+  alarms: string[]
   cost_mtd: number | null
   tags: Record<string, string>
   details: Record<string, string>
@@ -29,6 +30,7 @@ export interface Snapshot {
   group_by_tag: string
   resources: Resource[]
   connections: Connection[]
+  unmatched_alarms: string[]
   errors: string[]
 }
 

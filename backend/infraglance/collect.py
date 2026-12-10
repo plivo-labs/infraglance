@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from infraglance import aws, demo
+from infraglance import aws, demo, health
 from infraglance.collectors import COLLECTORS, Collected, Context, Facts
 from infraglance.collectors.base import parallel
 from infraglance.config import Config
@@ -22,8 +22,9 @@ class CollectionFailed(Exception):
     """Nothing could be collected at all, so there is no snapshot worth saving."""
 
 
-def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list[str]]:
-    """Every collector for one account and region, then the links between what they found.
+def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list[str], list[str]]:
+    """Every collector for one account and region, then the links between what they found and the health
+    that takes more than one service to judge. Returns resources, connections, unmatched alarms and errors.
 
     One service failing (a missing permission, say) must not hide the others: it is recorded and the rest count."""
     resources, connections, errors, facts = [], [], [], Facts()
@@ -50,7 +51,16 @@ def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list
         except (BotoCoreError, ClientError) as e:
             log.exception("%s failed in %s %s", name, ctx.account, ctx.region)
             errors.append(f"{ctx.account} {ctx.region} {name}: {e}")
-    return resources, connections, errors
+
+    by_id = {r.id: r for r in resources}
+    health.targets(by_id, facts)
+    unmatched_alarms = []
+    try:
+        unmatched_alarms = health.alarms(ctx, by_id, facts)
+    except (BotoCoreError, ClientError) as e:
+        log.exception("alarms failed in %s %s", ctx.account, ctx.region)
+        errors.append(f"{ctx.account} {ctx.region} alarms: {e}")
+    return resources, connections, unmatched_alarms, errors
 
 
 def collect_once(cfg: Config) -> Snapshot:
@@ -69,10 +79,11 @@ def collect_once(cfg: Config) -> Snapshot:
             continue
         regions += [Context(account.name, account_id, region, cfg.group_by_tag, session) for region in account.regions]
 
-    resources, connections = [], []
-    for found, links, failed in parallel(collect_region, regions):  # regions are independent: side by side
+    resources, connections, unmatched_alarms = [], [], []
+    for found, links, alarms, failed in parallel(collect_region, regions):  # regions are independent: side by side
         resources += found
         connections += links
+        unmatched_alarms += alarms
         errors += failed
 
     if errors and not resources:
@@ -81,7 +92,12 @@ def collect_once(cfg: Config) -> Snapshot:
     known = {r.id for r in resources}
     connections = [c for c in connections if c.source in known and c.target in known]
     return Snapshot(
-        collected_at=now, group_by_tag=cfg.group_by_tag, resources=resources, connections=connections, errors=errors
+        collected_at=now,
+        group_by_tag=cfg.group_by_tag,
+        resources=resources,
+        connections=connections,
+        unmatched_alarms=unmatched_alarms,
+        errors=errors,
     )
 
 

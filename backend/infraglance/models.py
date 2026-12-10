@@ -18,6 +18,7 @@ class Resource(BaseModel):
     health: Health
     status: str  # one human-readable line, e.g. "2 of 2 tasks running"
     issue: str | None = None  # why it is not healthy, when it is not
+    alarms: list[str] = []  # names of the CloudWatch alarms firing for it
     cost_mtd: float | None = None  # month to date, USD; None = unknown
     tags: dict[str, str] = {}
     details: dict[str, str] = {}  # facts specific to the type: instance type, engine, cluster, ...
@@ -36,4 +37,5 @@ class Snapshot(BaseModel):
     group_by_tag: str
     resources: list[Resource]
     connections: list[Connection]
+    unmatched_alarms: list[str] = []  # firing alarms that belong to no collected resource
     errors: list[str] = []  # collectors that failed in this run; their resources are missing

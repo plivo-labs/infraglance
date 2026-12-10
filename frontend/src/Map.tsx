@@ -200,6 +200,12 @@ export function InfraMap({ snapshot, selected, onSelect, onOpen, onInventory }: 
                       <GroupName group={current.group} />
                     </dd>
                   </dl>
+                  {current.issue && (
+                    <div className={`alarm ${current.health === 'bad' ? '' : 'warn'}`}>
+                      <HealthIcon health={current.health} />
+                      <div>{current.issue}</div>
+                    </div>
+                  )}
                   <button className="btn" onClick={() => onOpen(current.id)}>
                     Open details
                   </button>

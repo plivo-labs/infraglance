@@ -28,6 +28,7 @@ def collect(ctx: Context) -> Collected:
     out = Collected()
     for db in rds.get_paginator("describe_db_instances").paginate().search("DBInstances[]"):
         status = db["DBInstanceStatus"]
+        out.facts.alarm_targets["DBInstanceIdentifier", db["DBInstanceIdentifier"]] = db["DBInstanceArn"]
         engine = f"{db['Engine']} {db.get('EngineVersion', '')}".strip()
         if port := db.get("Endpoint", {}).get("Port"):  # no endpoint yet while the instance is being created
             groups = [g["VpcSecurityGroupId"] for g in db.get("VpcSecurityGroups", [])]

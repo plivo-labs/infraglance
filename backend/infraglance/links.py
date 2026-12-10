@@ -5,34 +5,24 @@ A connection is either wired in AWS configuration (a load balancer's targets) or
 
 from collections.abc import Callable
 
-from infraglance.collectors.base import Context, Facts, parallel
+from infraglance.collectors.base import Context, Facts
 from infraglance.models import Connection
 
 
-def load_balancers(ctx: Context, facts: Facts) -> list[Connection]:
+def load_balancers(_ctx: Context, facts: Facts) -> list[Connection]:
     """Load balancer -> the ECS services, or else the instances, behind its target groups."""
-    elb = ctx.client("elbv2")
-    groups = [
-        g
-        for g in elb.get_paginator("describe_target_groups").paginate().search("TargetGroups[]")
-        if g["LoadBalancerArns"]  # a target group no load balancer forwards to links nothing
-    ]
-    service_of = {tg: service for service, tgs in facts.target_groups.items() for tg in tgs}
-
-    # An ECS service registers its tasks itself, so the service is the target. Listing the instances its tasks
-    # happen to run on would only add noise. Other instance target groups are asked for their members.
-    plain = [g for g in groups if g["TargetGroupArn"] not in service_of and g["TargetType"] == "instance"]
-
-    def members(group: dict) -> list[str]:
-        health = elb.describe_target_health(TargetGroupArn=group["TargetGroupArn"])["TargetHealthDescriptions"]
-        return [facts.instances[t["Target"]["Id"]] for t in health if t["Target"]["Id"] in facts.instances]
-
-    targets = {
-        g["TargetGroupArn"]: [service_of[g["TargetGroupArn"]]] for g in groups if g["TargetGroupArn"] in service_of
-    }
-    targets |= {g["TargetGroupArn"]: found for g, found in zip(plain, parallel(members, plain), strict=True)}
-
-    pairs = {(lb, t) for g in groups for lb in g["LoadBalancerArns"] for t in targets.get(g["TargetGroupArn"], [])}
+    service_of = {tg: service for service, tgs in facts.service_target_groups.items() for tg in tgs}
+    pairs = set()
+    for tg, balancers in facts.target_group_balancers.items():
+        if tg in service_of:
+            # An ECS service registers its tasks itself, so the service is the target. Listing the instances its
+            # tasks happen to run on would only add noise.
+            targets = [service_of[tg]]
+        elif facts.target_group_types.get(tg) == "instance":
+            targets = [facts.instances[t] for t, _ in facts.target_states.get(tg, []) if t in facts.instances]
+        else:
+            targets = []
+        pairs |= {(lb, t) for lb in balancers for t in targets}
     return [Connection(source=lb, target=t, label="routes traffic to") for lb, t in sorted(pairs)]
 
 
