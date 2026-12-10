@@ -11,22 +11,25 @@ export const HEALTH: Record<Health, { label: string; icon: string }> = {
 export const HEALTH_ORDER: Health[] = ['bad', 'warn', 'ok', 'off']
 
 export const NOT_TAGGED = '__none'
+export const NOT_LINKED = 'none'
 
 export interface Filters {
   type: string // '' = all
   group: string // '' = all, NOT_TAGGED = resources without the grouping tag
   health: Health | ''
   region: string
+  linked: '' | typeof NOT_LINKED // NOT_LINKED = only resources with no connections
   q: string
 }
 
-export const NO_FILTERS: Filters = { type: '', group: '', health: '', region: '', q: '' }
+export const NO_FILTERS: Filters = { type: '', group: '', health: '', region: '', linked: '', q: '' }
 
 export const usd = (n: number | null) => (n === null ? '—' : `$${Math.round(n).toLocaleString()}`)
 
 export const count = (resources: Resource[], health: Health) => resources.filter((r) => r.health === health).length
 
-export function matches(r: Resource, f: Filters): boolean {
+export function matches(r: Resource, f: Filters, linked: Set<string>): boolean {
+  if (f.linked && linked.has(r.id)) return false
   if (f.type && r.type !== f.type) return false
   if (f.health && r.health !== f.health) return false
   if (f.region && r.region !== f.region) return false

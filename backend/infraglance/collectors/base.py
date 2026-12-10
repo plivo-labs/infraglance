@@ -56,9 +56,26 @@ class Context:
 
 
 @dataclass
+class Facts:
+    """What collectors learn that is only useful for linking resources of different services (see links.py)."""
+
+    target_groups: dict[str, list[str]] = field(default_factory=dict)  # ECS service id -> its target group ARNs
+    instances: dict[str, str] = field(default_factory=dict)  # EC2 instance id -> resource id
+    security_groups: dict[str, list[str]] = field(default_factory=dict)  # resource id -> the groups it is in
+    databases: dict[str, tuple[list[str], int]] = field(default_factory=dict)  # resource id -> (its groups, port)
+
+    def merge(self, other: "Facts") -> None:
+        self.target_groups |= other.target_groups
+        self.instances |= other.instances
+        self.security_groups |= other.security_groups
+        self.databases |= other.databases
+
+
+@dataclass
 class Collected:
     resources: list[Resource] = field(default_factory=list)
     connections: list[Connection] = field(default_factory=list)
+    facts: Facts = field(default_factory=Facts)
 
 
 def tag_dict(tags: list[dict[str, str]] | None, key: str = "Key", value: str = "Value") -> dict[str, str]:

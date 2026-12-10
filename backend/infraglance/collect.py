@@ -8,10 +8,11 @@ from datetime import UTC, datetime
 from botocore.exceptions import BotoCoreError, ClientError
 
 from infraglance import aws, demo
-from infraglance.collectors import COLLECTORS, Collected, Context
+from infraglance.collectors import COLLECTORS, Collected, Context, Facts
 from infraglance.collectors.base import parallel
 from infraglance.config import Config
-from infraglance.models import Snapshot
+from infraglance.links import LINKERS
+from infraglance.models import Connection, Resource, Snapshot
 from infraglance.store import Store
 
 log = logging.getLogger("infraglance.collect")
@@ -21,12 +22,43 @@ class CollectionFailed(Exception):
     """Nothing could be collected at all, so there is no snapshot worth saving."""
 
 
+def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list[str]]:
+    """Every collector for one account and region, then the links between what they found.
+
+    One service failing (a missing permission, say) must not hide the others: it is recorded and the rest count."""
+    resources, connections, errors, facts = [], [], [], Facts()
+
+    def run(item: tuple[str, Callable[[Context], Collected]]) -> Collected | str:
+        name, collect = item
+        try:
+            return collect(ctx)
+        except (BotoCoreError, ClientError) as e:
+            log.exception("collector %s failed in %s %s", name, ctx.account, ctx.region)
+            return f"{ctx.account} {ctx.region} {name}: {e}"
+
+    for got in parallel(run, COLLECTORS.items()):
+        if isinstance(got, str):
+            errors.append(got)
+            continue
+        resources += got.resources
+        connections += got.connections
+        facts.merge(got.facts)
+
+    for name, link in LINKERS.items():
+        try:
+            connections += link(ctx, facts)
+        except (BotoCoreError, ClientError) as e:
+            log.exception("%s failed in %s %s", name, ctx.account, ctx.region)
+            errors.append(f"{ctx.account} {ctx.region} {name}: {e}")
+    return resources, connections, errors
+
+
 def collect_once(cfg: Config) -> Snapshot:
     now = datetime.now(UTC)
     if cfg.demo:
         return demo.snapshot(now, cfg.group_by_tag)
 
-    resources, connections, errors = [], [], []
+    regions, errors = [], []
     for account in cfg.accounts:
         try:
             session = aws.session_for(account)
@@ -35,31 +67,19 @@ def collect_once(cfg: Config) -> Snapshot:
             log.exception("no credentials for account %s", account.name)
             errors.append(f"{account.name}: could not get credentials ({e})")
             continue
-        # Every region and service is independent, so they are read side by side. One service failing (a missing
-        # permission, say) must not hide the others: it is recorded and the rest still count.
-        jobs = [
-            (name, collect, Context(account.name, account_id, region, cfg.group_by_tag, session))
-            for region in account.regions
-            for name, collect in COLLECTORS.items()
-        ]
+        regions += [Context(account.name, account_id, region, cfg.group_by_tag, session) for region in account.regions]
 
-        def run(job: tuple[str, Callable[[Context], Collected], Context]) -> Collected | str:
-            name, collect, ctx = job
-            try:
-                return collect(ctx)
-            except (BotoCoreError, ClientError) as e:
-                log.exception("collector %s failed in %s %s", name, ctx.account, ctx.region)
-                return f"{ctx.account} {ctx.region} {name}: {e}"
-
-        for got in parallel(run, jobs):
-            if isinstance(got, str):
-                errors.append(got)
-            else:
-                resources += got.resources
-                connections += got.connections
+    resources, connections = [], []
+    for found, links, failed in parallel(collect_region, regions):  # regions are independent: side by side
+        resources += found
+        connections += links
+        errors += failed
 
     if errors and not resources:
         raise CollectionFailed("; ".join(errors))
+    # A connection may point outside what was collected (a queue in another account, say): it cannot be drawn.
+    known = {r.id for r in resources}
+    connections = [c for c in connections if c.source in known and c.target in known]
     return Snapshot(
         collected_at=now, group_by_tag=cfg.group_by_tag, resources=resources, connections=connections, errors=errors
     )

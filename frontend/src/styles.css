@@ -720,7 +720,136 @@ li.empty {
   margin-left: auto;
 }
 
+/* map */
+.mapgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+.sticky {
+  position: sticky;
+  top: 73px;
+  max-height: calc(100vh - 90px);
+  display: flex;
+  flex-direction: column;
+}
+.sticky .pad {
+  overflow: auto;
+}
+.pad {
+  padding: 16px 18px;
+}
+.pad p {
+  margin: 12px 0 0;
+}
+.card > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card > h2 .right {
+  margin-left: auto;
+}
+.empty-card {
+  padding: 40px;
+  text-align: center;
+  color: var(--dim);
+}
+.graph text {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--ink);
+}
+.graph .colh {
+  font-size: 10.5px;
+  fill: var(--dim);
+  letter-spacing: 0.08em;
+}
+.graph .tt {
+  font: 500 9.5px var(--mono);
+  fill: var(--faint);
+}
+.graph .glyph {
+  font-size: 8.5px;
+  font-weight: 700;
+  fill: #fff;
+  pointer-events: none;
+}
+.graph .glyph.warn {
+  fill: #0b0b0b;
+}
+.node {
+  cursor: pointer;
+}
+.node rect {
+  fill: #fff;
+  stroke: var(--line);
+  stroke-width: 1.2;
+}
+.node:hover rect {
+  stroke: var(--axis);
+}
+.node.sel rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: var(--accent-soft);
+}
+.dim .node:not(.sel):not(.lnk) {
+  opacity: 0.28;
+}
+.edge {
+  fill: none;
+  stroke: #cfd4dc;
+  stroke-width: 1.3;
+}
+.edge.inf {
+  stroke-dasharray: 5 4;
+}
+.dim .edge {
+  opacity: 0.12;
+}
+.dim .edge.hot {
+  opacity: 1;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--dim);
+  align-items: center;
+}
+.legend svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.legend .edge {
+  stroke: #9aa3b0;
+}
+.btn {
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-weight: 500;
+  font-size: 13px;
+}
+.sec .linkbtn {
+  float: right;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 @media (max-width: 1100px) {
+  .mapgrid {
+    grid-template-columns: 1fr;
+  }
   .kpis {
     grid-template-columns: repeat(3, 1fr);
   }

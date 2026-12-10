@@ -3,6 +3,7 @@
 import json
 
 from infraglance.collectors.base import Collected, Context, parallel
+from infraglance.models import Connection
 
 
 def collect(ctx: Context) -> Collected:
@@ -20,6 +21,10 @@ def collect(ctx: Context) -> Collected:
         dead_letter = (
             json.loads(attrs["RedrivePolicy"]).get("deadLetterTargetArn", "") if "RedrivePolicy" in attrs else ""
         )
+        if dead_letter:
+            out.connections.append(
+                Connection(source=attrs["QueueArn"], target=dead_letter, label="failed messages go to")
+            )
         out.resources.append(
             ctx.resource(
                 id=attrs["QueueArn"],

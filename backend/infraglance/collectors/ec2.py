@@ -20,9 +20,12 @@ def collect(ctx: Context) -> Collected:
         if state == "terminated":
             continue
         tags = tag_dict(i.get("Tags"))
+        arn = f"arn:aws:ec2:{ctx.region}:{ctx.account_id}:instance/{i['InstanceId']}"
+        out.facts.instances[i["InstanceId"]] = arn
+        out.facts.security_groups[arn] = [g["GroupId"] for g in i.get("SecurityGroups", [])]
         out.resources.append(
             ctx.resource(
-                id=f"arn:aws:ec2:{ctx.region}:{ctx.account_id}:instance/{i['InstanceId']}",
+                id=arn,
                 type="ec2",
                 name=tags.get("Name") or i["InstanceId"],
                 health=_HEALTH.get(state, "warn"),

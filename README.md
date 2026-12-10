@@ -4,8 +4,8 @@ One page to see your AWS infrastructure: what exists, how it is connected, wheth
 and who can reach it. A small self-hosted service that reads your accounts with read-only access and refreshes
 every 15 minutes.
 
-> **Status: early development.** Today only demo mode works, on built-in sample data. The AWS collectors, the
-> map, cost and access views are being built.
+> **Status: early development.** Working today: the inventory of load balancers, EC2 instances, ECS services,
+> RDS instances and SQS queues, and a map of how they connect. Alarm-based health, cost and access are being built.
 
 ## Try it (demo mode, no AWS account needed)
 
@@ -40,6 +40,8 @@ refresh, so the volume does not need a backup.
 
 - A **collector** runs inside the app on a schedule. It has one module per AWS service, and each returns
   resources and connections in one common format ([models.py](backend/infraglance/models.py)).
+- **Connections** come from AWS configuration: a load balancer's target groups, a queue's dead-letter queue.
+  Where a link is only inferred from what is allowed (a security group rule), it is marked as inferred.
 - The result is stored as a single **snapshot**. If a refresh fails, the last good snapshot stays.
 - The **API** serves the snapshot and the **UI** only ever reads it, so pages are fast and never call AWS.
 

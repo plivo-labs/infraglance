@@ -5,7 +5,7 @@ To add a resource type, write a module with a `collect(ctx) -> Collected` functi
 from collections.abc import Callable
 
 from infraglance.collectors import alb, ec2, ecs, rds, sqs
-from infraglance.collectors.base import Collected, Context
+from infraglance.collectors.base import Collected, Context, Facts
 
 COLLECTORS: dict[str, Callable[[Context], Collected]] = {
     "alb": alb.collect,
@@ -15,4 +15,4 @@ COLLECTORS: dict[str, Callable[[Context], Collected]] = {
     "sqs": sqs.collect,
 }
 
-__all__ = ["COLLECTORS", "Collected", "Context"]
+__all__ = ["COLLECTORS", "Collected", "Context", "Facts"]

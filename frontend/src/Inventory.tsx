@@ -18,7 +18,8 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
   const regions = unique(all.map((r) => r.region))
   const groupNames = unique(all.flatMap((r) => (r.group ? [r.group] : [])))
   // The type chips count what the other filters leave, so a chip never promises rows it cannot show.
-  const others = all.filter((r) => matches(r, { ...filters, type: '' }))
+  const linked = new Set(snapshot.connections.flatMap((c) => [c.source, c.target]))
+  const others = all.filter((r) => matches(r, { ...filters, type: '' }, linked))
   const rows = others.filter((r) => !filters.type || r.type === filters.type)
   const showCost = all.some((r) => r.cost_mtd !== null)
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
@@ -60,6 +61,11 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
               <option key={r}>{r}</option>
             ))}
           </select>
+        )}
+        {filters.linked && (
+          <button className="chip on" onClick={() => set({ linked: '' })} title="Remove this filter">
+            No connections ×
+          </button>
         )}
         <input placeholder="Filter by name…" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
         {filtered && (

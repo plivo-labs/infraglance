@@ -9,10 +9,11 @@ interface Props {
   snapshot: Snapshot
   onOpen: (id: string) => void
   onClose: () => void
+  onShowOnMap: (id: string) => void
 }
 
 /** Everything known about one resource, sliding in from the right. */
-export function Drawer({ resource: r, snapshot, onOpen, onClose }: Props) {
+export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', onKey)
@@ -88,7 +89,12 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose }: Props) {
 
               {links.length > 0 && (
                 <>
-                  <div className="sec">Connections ({links.length})</div>
+                  <div className="sec">
+                    Connections ({links.length})
+                    <button className="linkbtn" onClick={() => onShowOnMap(r.id)}>
+                      View on map
+                    </button>
+                  </div>
                   {links.map((c) => (
                     <button className="conn" key={`${c.source}>${c.target}`} onClick={() => onOpen(c.other!.id)}>
                       <span className="dir">{c.out ? '→' : '←'}</span>
