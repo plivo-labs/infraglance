@@ -27,6 +27,8 @@ docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/etc/infraglance/config.yaml:r
   -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance:local
 ```
 
+Where mounting a file is awkward, such as a container service, put the same YAML text in `INFRAGLANCE_CONFIG_YAML`.
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `demo` | `false` | Serve sample data and never call AWS. On by default when there is no config file. |

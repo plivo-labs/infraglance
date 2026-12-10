@@ -55,7 +55,18 @@ def test_store_round_trips_and_replaces(tmp_path):
 
 def test_config_without_file_is_demo(monkeypatch):
     monkeypatch.delenv("INFRAGLANCE_CONFIG", raising=False)
+    monkeypatch.delenv("INFRAGLANCE_CONFIG_YAML", raising=False)
     assert config.load().demo is True
+
+
+def test_config_can_be_given_as_text(monkeypatch):
+    monkeypatch.delenv("INFRAGLANCE_CONFIG", raising=False)
+    monkeypatch.setenv("INFRAGLANCE_CONFIG_YAML", "accounts:\n  - name: dev\n    regions: [us-east-1]\n")
+    assert config.load().accounts[0].name == "dev"
+
+    monkeypatch.setenv("INFRAGLANCE_CONFIG_YAML", "demo: false\n")
+    with pytest.raises(ValueError, match="INFRAGLANCE_CONFIG_YAML: no accounts configured"):
+        config.load()
 
 
 def test_config_file_is_read_and_validated(tmp_path):

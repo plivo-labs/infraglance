@@ -1,6 +1,7 @@
 """Settings. Everything specific to one organisation lives in the config file, never in code.
 
-The file is named by INFRAGLANCE_CONFIG. With no file, the app runs in demo mode on sample data."""
+The file is named by INFRAGLANCE_CONFIG. Where mounting a file is awkward (a container service, say),
+INFRAGLANCE_CONFIG_YAML carries the same YAML as text. With neither, the app runs in demo mode on sample data."""
 
 import os
 from pathlib import Path
@@ -29,9 +30,13 @@ class Config(BaseModel):
 
 def load(path: str | os.PathLike[str] | None = None) -> Config:
     path = path or os.environ.get("INFRAGLANCE_CONFIG")
-    if not path:
+    if path:
+        source, text = str(path), Path(path).read_text()
+    elif text := os.environ.get("INFRAGLANCE_CONFIG_YAML"):
+        source = "INFRAGLANCE_CONFIG_YAML"
+    else:
         return Config(demo=True)
-    cfg = Config.model_validate(yaml.safe_load(Path(path).read_text()) or {})
+    cfg = Config.model_validate(yaml.safe_load(text) or {})
     if not cfg.demo and not cfg.accounts:
-        raise ValueError(f"{path}: no accounts configured; add at least one, or set demo: true")
+        raise ValueError(f"{source}: no accounts configured; add at least one, or set demo: true")
     return cfg
