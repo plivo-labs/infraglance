@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
 import type { Resource, Snapshot } from './api'
-import { GroupName, HealthIcon, Status, TypeTag } from './components'
+import { GroupName, HealthIcon, Icon, ICON, Status, TypeTag } from './components'
 import { label, usd } from './lib'
 
 interface Props {
@@ -24,7 +24,11 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
   const links = r
     ? snapshot.connections
         .filter((c) => c.source === r.id || c.target === r.id)
-        .map((c) => ({ ...c, out: c.source === r.id, other: byId.get(c.source === r.id ? c.target : c.source) }))
+        .map((c) => ({
+          ...c,
+          out: c.source === r.id,
+          other: byId.get(c.source === r.id ? c.target : c.source),
+        }))
         .filter((c) => c.other)
     : []
   const details = r ? Object.entries(r.details).filter(([, v]) => v !== '') : []
@@ -39,18 +43,17 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
             <div className="head">
               <div>
                 <h3>{r.name}</h3>
-                <TypeTag type={r.type} />
+                <div className="chips">
+                  <TypeTag type={r.type} />
+                  <Status health={r.health} />
+                </div>
               </div>
-              <button className="x" onClick={onClose} aria-label="Close">
-                ×
+              <button className="iconbtn x" onClick={onClose} aria-label="Close">
+                <Icon d={ICON.close} />
               </button>
             </div>
             <div className="body">
               <dl className="kv">
-                <dt>Health</dt>
-                <dd>
-                  <Status health={r.health} />
-                </dd>
                 <dt>Status</dt>
                 <dd>{r.status}</dd>
                 <dt className="cap">{snapshot.group_by_tag}</dt>

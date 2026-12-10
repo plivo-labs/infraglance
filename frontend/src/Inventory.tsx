@@ -18,9 +18,16 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
   const regions = unique(all.map((r) => r.region))
   const groupNames = unique(all.flatMap((r) => (r.group ? [r.group] : [])))
   // The type chips count what the other filters leave, so a chip never promises rows it cannot show.
+  // A type those filters leave nothing of is not offered at all, unless it is the one selected.
   const linked = new Set(snapshot.connections.flatMap((c) => [c.source, c.target]))
   const others = all.filter((r) => matches(r, { ...filters, type: '' }, linked))
   const rows = others.filter((r) => !filters.type || r.type === filters.type)
+  const chips = [
+    ['', others.length] as const,
+    ...types
+      .map((t) => [t, others.filter((r) => r.type === t).length] as const)
+      .filter(([t, n]) => n > 0 || t === filters.type),
+  ]
   const showCost = all.some((r) => r.cost_mtd !== null)
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
 
@@ -31,51 +38,58 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
         <p>Every resource. Click a row for details.</p>
       </div>
 
-      <div className="filters">
-        {['', ...types].map((t) => (
-          <button className={`chip ${filters.type === t ? 'on' : ''}`} key={t} onClick={() => set({ type: t })}>
-            {t ? t.toUpperCase() : 'All'}
-            <b>{t ? others.filter((r) => r.type === t).length : others.length}</b>
-          </button>
-        ))}
-        <span className="sp" />
-        <select value={filters.group} onChange={(e) => set({ group: e.target.value })} aria-label={snapshot.group_by_tag}>
-          <option value="">Any {snapshot.group_by_tag.toLowerCase()}</option>
-          <option value={NOT_TAGGED}>Not tagged</option>
-          {groupNames.map((g) => (
-            <option key={g}>{g}</option>
+      <div className="card">
+        <div className="filters">
+          {chips.map(([t, n]) => (
+            <button className={`chip ${filters.type === t ? 'on' : ''}`} key={t} onClick={() => set({ type: t })}>
+              {t ? t.toUpperCase() : 'All'}
+              <b>{n}</b>
+            </button>
           ))}
-        </select>
-        <select value={filters.health} onChange={(e) => set({ health: e.target.value as Health | '' })} aria-label="Health">
-          <option value="">Any health</option>
-          {HEALTH_ORDER.map((h) => (
-            <option key={h} value={h}>
-              {HEALTH[h].label}
-            </option>
-          ))}
-        </select>
-        {regions.length > 1 && (
-          <select value={filters.region} onChange={(e) => set({ region: e.target.value })} aria-label="Region">
-            <option value="">Any region</option>
-            {regions.map((r) => (
-              <option key={r}>{r}</option>
+          <span className="sp" />
+          <input placeholder="Filter by name…" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
+          <select
+            value={filters.group}
+            onChange={(e) => set({ group: e.target.value })}
+            aria-label={snapshot.group_by_tag}
+          >
+            <option value="">Any {snapshot.group_by_tag.toLowerCase()}</option>
+            <option value={NOT_TAGGED}>Not tagged</option>
+            {groupNames.map((g) => (
+              <option key={g}>{g}</option>
             ))}
           </select>
-        )}
-        {filters.linked && (
-          <button className="chip on" onClick={() => set({ linked: '' })} title="Remove this filter">
-            No connections ×
-          </button>
-        )}
-        <input placeholder="Filter by name…" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
-        {filtered && (
-          <button className="linkbtn" onClick={() => onFilter(NO_FILTERS)}>
-            Clear
-          </button>
-        )}
-      </div>
-
-      <div className="card">
+          <select
+            value={filters.health}
+            onChange={(e) => set({ health: e.target.value as Health | '' })}
+            aria-label="Health"
+          >
+            <option value="">Any health</option>
+            {HEALTH_ORDER.map((h) => (
+              <option key={h} value={h}>
+                {HEALTH[h].label}
+              </option>
+            ))}
+          </select>
+          {regions.length > 1 && (
+            <select value={filters.region} onChange={(e) => set({ region: e.target.value })} aria-label="Region">
+              <option value="">Any region</option>
+              {regions.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+          )}
+          {filters.linked && (
+            <button className="chip on" onClick={() => set({ linked: '' })} title="Remove this filter">
+              No connections ×
+            </button>
+          )}
+          {filtered && (
+            <button className="linkbtn" onClick={() => onFilter(NO_FILTERS)}>
+              Clear
+            </button>
+          )}
+        </div>
         <table>
           <thead>
             <tr>
@@ -115,10 +129,10 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
             )}
           </tbody>
         </table>
+        <div className="tfoot sub">
+          Showing <b className="num">{rows.length}</b> of <b className="num">{all.length}</b> resources
+        </div>
       </div>
-      <p className="sub count">
-        {rows.length} of {all.length} resources
-      </p>
     </>
   )
 }

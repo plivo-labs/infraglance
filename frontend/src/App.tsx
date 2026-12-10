@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
-import { HealthIcon, TypeTag } from './components'
+import { HealthIcon, Icon, ICON, TypeTag } from './components'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
 import { ago, type Filters, NO_FILTERS, NOT_LINKED, search } from './lib'
@@ -9,16 +9,6 @@ import { InfraMap } from './Map'
 import { Overview } from './Overview'
 
 type Page = 'overview' | 'map' | 'inventory'
-
-const ICON = {
-  logo: 'M8.300 11l7.400-4M8.300 13l7.400 4M6 9.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM18 3.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM18 15.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5z',
-  overview: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
-  inventory: 'M4 6h16M4 12h16M4 18h16',
-  map: 'M7.300 11l9.400-5M7.300 13l9.400 5M5 9.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM19 2.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM19 16.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5z',
-  cost: 'M12 3v18M16.500 7.500C15.900 6 14.200 5 12 5 9.500 5 7.500 6.300 7.500 8.500c0 4.500 9.500 2 9.500 7 0 2.200-2.200 3.500-5 3.500-2.500 0-4.300-1-5-2.800',
-  access: 'M5 11h14v10H5zM8 11V8a4 4 0 018 0v3',
-  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-3.500-3.500',
-}
 
 const NAV: { page: Page; label: string; icon: string }[] = [
   { page: 'overview', label: 'Overview', icon: ICON.overview },
@@ -29,6 +19,9 @@ const SOON: { label: string; icon: string }[] = [
   { label: 'Cost', icon: ICON.cost },
   { label: 'Access', icon: ICON.access },
 ]
+
+type Theme = 'light' | 'dark'
+const THEME_KEY = 'infraglance-theme'
 
 const PAGES: Page[] = ['overview', 'map', 'inventory']
 const pageFromHash = (): Page => PAGES.find((p) => location.hash === `#${p}`) ?? 'overview'
@@ -43,6 +36,10 @@ export function App() {
   const [mapSelected, setMapSelected] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(Date.now)
+  // index.html has already set the theme on <html> before the first paint; this only mirrors and changes it.
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  )
   const searchBox = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -84,6 +81,16 @@ export function App() {
     }
   }, [])
 
+  const toggleTheme = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
+    try {
+      localStorage.setItem(THEME_KEY, next)
+    } catch {
+      // Private browsing can refuse storage; the choice then lasts for this visit only.
+    }
+    setTheme(next)
+  }
   const go = (p: Page) => {
     location.hash = p
     setPage(p)
@@ -108,12 +115,14 @@ export function App() {
           </span>
           Infraglance
         </div>
+        <div className="navh">Monitor</div>
         {NAV.map((n) => (
           <button key={n.page} className={page === n.page ? 'on' : ''} onClick={() => go(n.page)}>
             <Icon d={n.icon} />
             {n.label}
           </button>
         ))}
+        <div className="navh">Coming soon</div>
         {SOON.map((n) => (
           <button key={n.label} disabled title="Not built yet">
             <Icon d={n.icon} />
@@ -122,8 +131,7 @@ export function App() {
           </button>
         ))}
         <div className="foot">
-          <b>Read-only.</b>
-          <br />
+          <b>Read-only</b>
           Infraglance never changes anything in AWS.
           {meta && <div className="ver">v{meta.version}</div>}
         </div>
@@ -185,11 +193,26 @@ export function App() {
               </div>
             )}
           </div>
+          <button
+            className="iconbtn"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            <Icon d={theme === 'dark' ? ICON.sun : ICON.moon} />
+          </button>
         </header>
 
         <main>
           {error && <div className="alarm">{error}</div>}
-          {!snapshot && !error && <p className="sub">Loading…</p>}
+          {!snapshot && !error && (
+            <div className="loading" aria-label="Loading">
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+          )}
           {snapshot && (
             <>
               {snapshot.errors.length > 0 && (
@@ -204,7 +227,9 @@ export function App() {
                   </div>
                 </div>
               )}
-              {page === 'overview' && <Overview snapshot={snapshot} onFilter={showFiltered} onOpen={setOpenId} />}
+              {page === 'overview' && (
+                <Overview snapshot={snapshot} onFilter={showFiltered} onOpen={setOpenId} onMap={() => go('map')} />
+              )}
               {page === 'map' && (
                 <InfraMap
                   snapshot={snapshot}
@@ -236,13 +261,5 @@ export function App() {
         />
       )}
     </div>
-  )
-}
-
-function Icon({ d }: { d: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d={d} />
-    </svg>
   )
 }
