@@ -12,7 +12,6 @@ export interface Resource {
   status: string
   issue: string | null
   alarms: string[]
-  cost_mtd: number | null
   tags: Record<string, string>
   details: Record<string, string>
 }
@@ -24,6 +23,23 @@ export interface Connection {
   inferred: boolean
 }
 
+export interface CostLine {
+  name: string | null // a value of the grouping tag, or an AWS service; null = carries no grouping tag
+  month_to_date: number
+  last_month: number
+}
+
+export interface Cost {
+  collected_at: string
+  through: string // last complete day included in month_to_date, as YYYY-MM-DD
+  month_to_date: number
+  last_month: number
+  by_group: CostLine[]
+  by_service: CostLine[]
+  untagged_by_service: CostLine[]
+  daily: { day: string; amount: number }[]
+}
+
 export interface Snapshot {
   collected_at: string
   demo: boolean
@@ -31,6 +47,7 @@ export interface Snapshot {
   resources: Resource[]
   connections: Connection[]
   unmatched_alarms: string[]
+  cost: Cost | null
   errors: string[]
 }
 

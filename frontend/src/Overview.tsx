@@ -17,7 +17,8 @@ export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
   const byGroup = groups(all)
   const untagged = all.filter((r) => r.group === null)
   const problems = [...all.filter((r) => r.health === 'bad'), ...all.filter((r) => r.health === 'warn')]
-  const showCost = all.some((r) => r.cost_mtd !== null)
+  // Cost is known per value of the grouping tag, so it lines up with the rows of the group table.
+  const spend = snapshot.cost && new Map(snapshot.cost.by_group.map((line) => [line.name, line.month_to_date]))
   const tag = snapshot.group_by_tag
   const health = (h: Health) => onFilter({ ...NO_FILTERS, health: h })
   const percent = (n: number) => (all.length ? Math.round((n / all.length) * 100) : 0)
@@ -192,7 +193,7 @@ export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
                 <th>Resources</th>
                 <th>Health</th>
                 <th>Breakdown</th>
-                {showCost && <th className="r">Cost this month</th>}
+                {spend && <th className="r">Cost this month</th>}
               </tr>
             </thead>
             <tbody>
@@ -206,7 +207,7 @@ export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
                   <td>
                     <HealthBar resources={g.resources} />
                   </td>
-                  {showCost && <td className="r num">{usd(g.cost)}</td>}
+                  {spend && <td className="r num">{spend.has(g.name) ? usd(spend.get(g.name)!) : '—'}</td>}
                 </tr>
               ))}
               {byGroup.length === 0 && (

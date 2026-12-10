@@ -24,7 +24,8 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = { type: '', group: '', health: '', region: '', linked: '', q: '' }
 
-export const usd = (n: number | null) => (n === null ? '—' : `$${Math.round(n).toLocaleString()}`)
+/** Whole dollars once the amount is large enough for cents not to matter. */
+export const usd = (n: number) => (Math.abs(n) < 100 ? `$${n.toFixed(2)}` : `$${Math.round(n).toLocaleString('en-US')}`)
 
 export const count = (resources: Resource[], health: Health) => resources.filter((r) => r.health === health).length
 
@@ -44,7 +45,6 @@ export interface Group {
   name: string
   resources: Resource[]
   worst: Health
-  cost: number | null
 }
 
 /** Resources per value of the grouping tag, biggest problems first, then largest. */
@@ -56,7 +56,6 @@ export function groups(resources: Resource[]): Group[] {
       name,
       resources: rs,
       worst: HEALTH_ORDER.find((h) => h !== 'off' && count(rs, h) > 0) ?? 'off',
-      cost: rs.some((r) => r.cost_mtd !== null) ? rs.reduce((sum, r) => sum + (r.cost_mtd ?? 0), 0) : null,
     }))
     .sort(
       (a, b) =>

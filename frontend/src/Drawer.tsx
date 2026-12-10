@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import type { Resource, Snapshot } from './api'
 import { GroupName, HealthIcon, Icon, ICON, Status, TypeTag } from './components'
-import { label, usd } from './lib'
+import { label } from './lib'
 
 interface Props {
   resource: Resource | null
@@ -64,12 +64,6 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
                 <dd>{r.account}</dd>
                 <dt>Region</dt>
                 <dd>{r.region}</dd>
-                {r.cost_mtd !== null && (
-                  <>
-                    <dt>Cost this month</dt>
-                    <dd className="num">{usd(r.cost_mtd)}</dd>
-                  </>
-                )}
               </dl>
 
               {r.issue && (

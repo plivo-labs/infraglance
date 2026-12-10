@@ -23,6 +23,7 @@ class Config(BaseModel):
 
     demo: bool = False
     poll_interval_minutes: int = Field(15, ge=1)
+    cost_refresh_hours: int = Field(24, ge=0)  # 0 = never ask Cost Explorer
     group_by_tag: str = "service"
     data_dir: Path = Field(default_factory=lambda: Path(os.environ.get("INFRAGLANCE_DATA_DIR", "data")))
     accounts: list[Account] = []

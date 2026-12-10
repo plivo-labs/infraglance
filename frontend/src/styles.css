@@ -424,7 +424,7 @@ main {
   padding: 14px 18px;
   border-bottom: 1px solid var(--line);
 }
-.card > h2 > span:not(.cap):not(.hint):not(.type) {
+.card > h2 > span:not(.cap):not(.plain):not(.hint):not(.type) {
   font: 500 12px var(--mono);
   color: var(--dim);
   background: var(--raised);
@@ -1240,7 +1240,92 @@ ul.plain li {
   filter: brightness(1.08);
 }
 
+/* cost */
+.kpi.still:hover {
+  border-color: var(--line);
+  box-shadow: var(--shadow-sm);
+  transform: none;
+}
+.gap {
+  margin-bottom: 16px;
+}
+.halves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.share {
+  display: inline-block;
+  width: 72px;
+  height: 8px;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.share i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+.nowrap {
+  white-space: nowrap;
+}
+td .pct {
+  font-size: 12px;
+  color: var(--dim);
+}
+.dimmed {
+  color: var(--dim);
+}
+.chart {
+  position: relative;
+  padding: 16px 18px 10px;
+}
+.chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart .tick {
+  font-size: 10.5px;
+  fill: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.chart .bar {
+  fill: var(--accent);
+  opacity: 0.85;
+}
+.chart .bar.on {
+  opacity: 1;
+  fill: var(--accent-ink);
+}
+.chart .hit {
+  fill: transparent;
+}
+.chart .tip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--surface);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-md);
+  display: grid;
+  text-align: center;
+}
+.chart .tip b {
+  font-size: 13px;
+}
+
 @media (max-width: 1180px) {
+  .halves {
+    grid-template-columns: 1fr;
+  }
   .mapgrid,
   .three {
     grid-template-columns: 1fr;

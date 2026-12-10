@@ -1,6 +1,6 @@
 import type { Health, Snapshot } from './api'
 import { GroupName, Status, TypeTag } from './components'
-import { type Filters, HEALTH, HEALTH_ORDER, matches, NO_FILTERS, NOT_TAGGED, usd } from './lib'
+import { type Filters, HEALTH, HEALTH_ORDER, matches, NO_FILTERS, NOT_TAGGED } from './lib'
 
 interface Props {
   snapshot: Snapshot
@@ -28,7 +28,6 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
       .map((t) => [t, others.filter((r) => r.type === t).length] as const)
       .filter(([t, n]) => n > 0 || t === filters.type),
   ]
-  const showCost = all.some((r) => r.cost_mtd !== null)
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
 
   return (
@@ -99,7 +98,6 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
               <th>Health</th>
               <th>Status</th>
               <th>Region</th>
-              {showCost && <th className="r">Cost this month</th>}
             </tr>
           </thead>
           <tbody>
@@ -117,12 +115,11 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
                 </td>
                 <td>{r.status}</td>
                 <td>{r.region}</td>
-                {showCost && <td className="r num">{usd(r.cost_mtd)}</td>}
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="empty">
+                <td colSpan={6} className="empty">
                   Nothing matches these filters.
                 </td>
               </tr>
