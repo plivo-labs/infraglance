@@ -4,10 +4,11 @@ import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
 import { HealthIcon, TypeTag } from './components'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
-import { ago, type Filters, NO_FILTERS, search } from './lib'
+import { ago, type Filters, NO_FILTERS, NOT_LINKED, search } from './lib'
+import { InfraMap } from './Map'
 import { Overview } from './Overview'
 
-type Page = 'overview' | 'inventory'
+type Page = 'overview' | 'map' | 'inventory'
 
 const ICON = {
   logo: 'M8.300 11l7.400-4M8.300 13l7.400 4M6 9.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM18 3.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM18 15.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5z',
@@ -21,15 +22,16 @@ const ICON = {
 
 const NAV: { page: Page; label: string; icon: string }[] = [
   { page: 'overview', label: 'Overview', icon: ICON.overview },
+  { page: 'map', label: 'Map', icon: ICON.map },
   { page: 'inventory', label: 'Inventory', icon: ICON.inventory },
 ]
 const SOON: { label: string; icon: string }[] = [
-  { label: 'Map', icon: ICON.map },
   { label: 'Cost', icon: ICON.cost },
   { label: 'Access', icon: ICON.access },
 ]
 
-const pageFromHash = (): Page => (location.hash === '#inventory' ? 'inventory' : 'overview')
+const PAGES: Page[] = ['overview', 'map', 'inventory']
+const pageFromHash = (): Page => PAGES.find((p) => location.hash === `#${p}`) ?? 'overview'
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null)
@@ -38,6 +40,7 @@ export function App() {
   const [page, setPage] = useState<Page>(pageFromHash)
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [mapSelected, setMapSelected] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(Date.now)
   const searchBox = useRef<HTMLInputElement>(null)
@@ -202,6 +205,15 @@ export function App() {
                 </div>
               )}
               {page === 'overview' && <Overview snapshot={snapshot} onFilter={showFiltered} onOpen={setOpenId} />}
+              {page === 'map' && (
+                <InfraMap
+                  snapshot={snapshot}
+                  selected={mapSelected}
+                  onSelect={setMapSelected}
+                  onOpen={setOpenId}
+                  onInventory={() => showFiltered({ ...NO_FILTERS, linked: NOT_LINKED })}
+                />
+              )}
               {page === 'inventory' && (
                 <Inventory snapshot={snapshot} filters={filters} onFilter={setFilters} onOpen={setOpenId} />
               )}
@@ -210,7 +222,19 @@ export function App() {
         </main>
       </div>
 
-      {snapshot && <Drawer resource={open} snapshot={snapshot} onOpen={setOpenId} onClose={close} />}
+      {snapshot && (
+        <Drawer
+          resource={open}
+          snapshot={snapshot}
+          onOpen={setOpenId}
+          onClose={close}
+          onShowOnMap={(id) => {
+            setMapSelected(id)
+            setOpenId(null)
+            go('map')
+          }}
+        />
+      )}
     </div>
   )
 }

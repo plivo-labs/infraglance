@@ -5,8 +5,8 @@ import pytest
 from botocore.exceptions import ClientError
 from moto import mock_aws
 
-from infraglance import collect, config
-from infraglance.collectors import COLLECTORS, Context, alb, ec2, ecs, rds, sqs
+from infraglance import collect, config, links
+from infraglance.collectors import COLLECTORS, Context, Facts, alb, ec2, ecs, rds, sqs
 
 REGION = "us-east-1"
 
@@ -178,3 +178,148 @@ def test_nothing_collected_is_a_failure_so_the_last_snapshot_is_kept(ctx, monkey
         monkeypatch.setitem(COLLECTORS, name, access_denied)
     with pytest.raises(collect.CollectionFailed, match="AccessDenied"):
         collect.collect_once(CFG)
+
+
+# ---- connections
+
+
+def network(ctx):
+    ec2_client = ctx.client("ec2")
+    vpc = ec2_client.create_vpc(CidrBlock="10.0.0.0/16")["Vpc"]["VpcId"]
+    subnets = [
+        ec2_client.create_subnet(VpcId=vpc, CidrBlock=f"10.0.{i}.0/24", AvailabilityZone=f"{REGION}{az}")["Subnet"][
+            "SubnetId"
+        ]
+        for i, az in enumerate("ab")
+    ]
+    return vpc, subnets
+
+
+def balancer_with_target_group(ctx, vpc, subnets, name):
+    """A load balancer whose listener forwards to a new target group. Returns both ARNs."""
+    elb = ctx.client("elbv2")
+    lb = elb.create_load_balancer(Name=name, Subnets=subnets)["LoadBalancers"][0]["LoadBalancerArn"]
+    tg = elb.create_target_group(Name=f"{name}-tg", Protocol="HTTP", Port=80, VpcId=vpc, TargetType="instance")[
+        "TargetGroups"
+    ][0]["TargetGroupArn"]
+    elb.create_listener(
+        LoadBalancerArn=lb, Protocol="HTTP", Port=80, DefaultActions=[{"Type": "forward", "TargetGroupArn": tg}]
+    )
+    return lb, tg
+
+
+def instance(ctx, name, **kwargs):
+    made = ctx.client("ec2").run_instances(
+        ImageId="ami-12345678",
+        InstanceType="t3.small",
+        MinCount=1,
+        MaxCount=1,
+        TagSpecifications=[{"ResourceType": "instance", "Tags": tags(Name=name)}],
+        **kwargs,
+    )
+    return made["Instances"][0]["InstanceId"]
+
+
+def named_links(snapshot):
+    name = {r.id: r.name for r in snapshot.resources}
+    return {(name[c.source], name[c.target], c.label, c.inferred) for c in snapshot.connections}
+
+
+def test_load_balancer_links_to_ecs_services_and_to_plain_instances(ctx):
+    vpc, subnets = network(ctx)
+    _, api_tg = balancer_with_target_group(ctx, vpc, subnets, "api-lb")
+    _, vm_tg = balancer_with_target_group(ctx, vpc, subnets, "vm-lb")
+    elb, ecs_client = ctx.client("elbv2"), ctx.client("ecs")
+
+    # api-lb fronts an ECS service; the node its tasks run on is registered too, and must not be linked.
+    node = instance(ctx, "node")
+    elb.register_targets(TargetGroupArn=api_tg, Targets=[{"Id": node}])
+    ecs_client.create_cluster(clusterName="main")
+    ecs_client.register_task_definition(
+        family="api", containerDefinitions=[{"name": "api", "image": "x", "memory": 64}]
+    )
+    ecs_client.create_service(
+        cluster="main",
+        serviceName="api",
+        taskDefinition="api",
+        desiredCount=1,
+        loadBalancers=[{"targetGroupArn": api_tg, "containerName": "api", "containerPort": 80}],
+    )
+    # vm-lb fronts a plain instance.
+    elb.register_targets(TargetGroupArn=vm_tg, Targets=[{"Id": instance(ctx, "vm")}])
+    # A target group no load balancer forwards to links nothing.
+    elb.create_target_group(Name="orphan", Protocol="HTTP", Port=80, VpcId=vpc, TargetType="instance")
+
+    assert named_links(collect.collect_once(CFG)) == {
+        ("api-lb", "api", "routes traffic to", False),
+        ("vm-lb", "vm", "routes traffic to", False),
+    }
+
+
+def test_security_group_links_only_follow_group_rules_on_the_database_port(ctx):
+    vpc, _ = network(ctx)
+    ec2_client = ctx.client("ec2")
+
+    def group(name):
+        return ec2_client.create_security_group(GroupName=name, Description=name, VpcId=vpc)["GroupId"]
+
+    app, other, wrong_port, db = group("app"), group("other"), group("wrong-port"), group("db")
+
+    def allow(source, port):
+        rule = {"IpProtocol": "tcp", "FromPort": port, "ToPort": port, "UserIdGroupPairs": [{"GroupId": source}]}
+        ec2_client.authorize_security_group_ingress(GroupId=db, IpPermissions=[rule])
+
+    allow(app, 5432)
+    allow(wrong_port, 22)
+    ec2_client.authorize_security_group_ingress(  # an address range names nobody, so it is not followed
+        GroupId=db,
+        IpPermissions=[
+            {"IpProtocol": "tcp", "FromPort": 5432, "ToPort": 5432, "IpRanges": [{"CidrIp": "10.0.0.0/16"}]}
+        ],
+    )
+    for name, sg in (("app-vm", app), ("other-vm", other), ("ssh-vm", wrong_port)):
+        instance(ctx, name, SecurityGroupIds=[sg])
+    ctx.client("rds").create_db_instance(
+        DBInstanceIdentifier="shop-db",
+        DBInstanceClass="db.t3.micro",
+        Engine="postgres",
+        MasterUsername="admin",
+        MasterUserPassword="not-a-real-password",
+        AllocatedStorage=20,
+        Port=5432,
+        VpcSecurityGroupIds=[db],
+    )
+
+    assert named_links(collect.collect_once(CFG)) == {("app-vm", "shop-db", "allowed to connect on port 5432", True)}
+
+
+def test_no_databases_means_no_security_group_lookup(ctx):
+    assert links.security_groups(ctx, Facts()) == []
+
+
+def test_queue_links_to_its_dead_letter_queue_and_dangling_links_are_dropped(ctx):
+    client = ctx.client("sqs")
+
+    def queue(name, dead_letter_arn=None):
+        attributes = (
+            {"RedrivePolicy": f'{{"deadLetterTargetArn": "{dead_letter_arn}", "maxReceiveCount": "3"}}'}
+            if dead_letter_arn
+            else {}
+        )
+        url = client.create_queue(QueueName=name, Attributes=attributes)["QueueUrl"]
+        return client.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
+
+    queue("jobs", queue("jobs-dlq"))
+    elsewhere = queue("gone-dlq")
+    queue("orphan", elsewhere)
+    client.delete_queue(QueueUrl=client.get_queue_url(QueueName="gone-dlq")["QueueUrl"])  # its target no longer exists
+
+    assert named_links(collect.collect_once(CFG)) == {("jobs", "jobs-dlq", "failed messages go to", False)}
+
+
+def test_a_failing_linker_is_recorded_and_resources_are_kept(ctx, monkeypatch):
+    ctx.client("sqs").create_queue(QueueName="q")
+    monkeypatch.setitem(links.LINKERS, "load balancer links", lambda _ctx, _facts: access_denied(_ctx))
+    snapshot = collect.collect_once(CFG)
+    assert [r.name for r in snapshot.resources] == ["q"]
+    assert snapshot.errors == [snapshot.errors[0]] and "load balancer links" in snapshot.errors[0]

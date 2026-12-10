@@ -30,6 +30,9 @@ def collect(ctx: Context) -> Collected:
     for services in parallel(describe, jobs):
         for s in services:
             running, desired = s["runningCount"], s["desiredCount"]
+            target_groups = [lb["targetGroupArn"] for lb in s.get("loadBalancers", []) if lb.get("targetGroupArn")]
+            if target_groups:
+                out.facts.target_groups[s["serviceArn"]] = target_groups
             out.resources.append(
                 ctx.resource(
                     id=s["serviceArn"],
