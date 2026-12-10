@@ -80,7 +80,7 @@ def test_cost_is_reused_until_it_is_old_enough(monkeypatch):
     calls = []
     monkeypatch.setattr(cost, "client", lambda session: FakeCostExplorer())
     monkeypatch.setattr(cost, "collect", lambda ce, tag, now: calls.append(now) or _a_cost(now))
-    sessions = {"dev": object()}
+    sessions = {"dev": (object(), "123456789012")}
 
     first, errors = collect.collect_cost(_cfg(), sessions, None, NOW)
     assert (len(calls), errors) == (1, [])
@@ -102,7 +102,7 @@ def test_a_failed_cost_refresh_keeps_the_previous_cost(monkeypatch):
     monkeypatch.setattr(cost, "client", lambda session: None)
     monkeypatch.setattr(cost, "collect", denied)
     old = _a_cost(NOW.replace(day=1))
-    kept, errors = collect.collect_cost(_cfg(), {"dev": object()}, old, NOW)
+    kept, errors = collect.collect_cost(_cfg(), {"dev": (object(), "123456789012")}, old, NOW)
     assert kept is old
     assert len(errors) == 1 and errors[0].startswith("dev cost: ")
 

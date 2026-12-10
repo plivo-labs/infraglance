@@ -8,12 +8,12 @@ from datetime import UTC, datetime, timedelta
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-from infraglance import aws, cost, demo, health
+from infraglance import access, aws, cost, demo, health
 from infraglance.collectors import COLLECTORS, Collected, Context, Facts
 from infraglance.collectors.base import parallel
 from infraglance.config import Config
 from infraglance.links import LINKERS
-from infraglance.models import Connection, Cost, Resource, Snapshot
+from infraglance.models import Access, Connection, Cost, Exposure, Login, Resource, Snapshot
 from infraglance.store import Store
 
 log = logging.getLogger("infraglance.collect")
@@ -23,9 +23,12 @@ class CollectionFailed(Exception):
     """Nothing could be collected at all, so there is no snapshot worth saving."""
 
 
-def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list[str], list[str]]:
+def collect_region(
+    ctx: Context, with_access: bool = True
+) -> tuple[list[Resource], list[Connection], list[str], list[Exposure], list[str]]:
     """Every collector for one account and region, then the links between what they found and the health
-    that takes more than one service to judge. Returns resources, connections, unmatched alarms and errors.
+    that takes more than one service to judge. Returns resources, connections, unmatched alarms, security group
+    rules open to the internet, and errors.
 
     One service failing (a missing permission, say) must not hide the others: it is recorded and the rest count."""
     resources, connections, errors, facts = [], [], [], Facts()
@@ -61,10 +64,40 @@ def collect_region(ctx: Context) -> tuple[list[Resource], list[Connection], list
     except (BotoCoreError, ClientError) as e:
         log.exception("alarms failed in %s %s", ctx.account, ctx.region)
         errors.append(f"{ctx.account} {ctx.region} alarms: {e}")
-    return resources, connections, unmatched_alarms, errors
+    exposures = []
+    if with_access:
+        try:
+            exposures = access.exposure(ctx, by_id, facts)
+        except (BotoCoreError, ClientError) as e:
+            log.exception("exposure failed in %s %s", ctx.account, ctx.region)
+            errors.append(f"{ctx.account} {ctx.region} exposure: {e}")
+    return resources, connections, unmatched_alarms, exposures, errors
 
 
-def collect_cost(cfg: Config, sessions: dict[str, boto3.Session], previous: Cost | None, now: datetime):
+def collect_logins(sessions: dict[str, tuple[boto3.Session, str]], now: datetime) -> tuple[list[Login], int, list[str]]:
+    """Every account's logins, how many roles are for AWS services only, and the errors met. IAM is not regional,
+    so this runs once per account."""
+
+    def run(item: tuple[str, tuple[boto3.Session, str]]) -> tuple[list[Login], int] | str:
+        name, (session, account_id) = item
+        try:
+            return access.logins(session, name, account_id, now)
+        except (BotoCoreError, ClientError) as e:
+            log.exception("logins failed for account %s", name)
+            return f"{name} logins: {e}"
+
+    got = parallel(run, sessions.items())
+    found = [g for g in got if not isinstance(g, str)]
+    return (
+        [login for logins, _ in found for login in logins],
+        sum(service_roles for _, service_roles in found),
+        [g for g in got if isinstance(g, str)],
+    )
+
+
+def collect_cost(
+    cfg: Config, sessions: dict[str, tuple[boto3.Session, str]], previous: Cost | None, now: datetime
+) -> tuple[Cost | None, list[str]]:
     """The accounts' cost and the errors met getting it. Cost Explorer bills per request and its figures move
     about once a day, so the previous answer is reused until it is cost_refresh_hours old.
 
@@ -74,8 +107,8 @@ def collect_cost(cfg: Config, sessions: dict[str, boto3.Session], previous: Cost
     if previous and now - previous.collected_at < timedelta(hours=cfg.cost_refresh_hours):
         return previous, []
 
-    def run(item: tuple[str, boto3.Session]) -> Cost | str:
-        name, session = item
+    def run(item: tuple[str, tuple[boto3.Session, str]]) -> Cost | str:
+        name, (session, _) = item
         try:
             return cost.collect(cost.client(session), cfg.group_by_tag, now)
         except (BotoCoreError, ClientError) as e:
@@ -102,14 +135,16 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
             log.exception("no credentials for account %s", account.name)
             errors.append(f"{account.name}: could not get credentials ({e})")
             continue
-        sessions[account.name] = session
+        sessions[account.name] = (session, account_id)
         regions += [Context(account.name, account_id, region, cfg.group_by_tag, session) for region in account.regions]
 
-    resources, connections, unmatched_alarms = [], [], []
-    for found, links, alarms, failed in parallel(collect_region, regions):  # regions are independent: side by side
+    resources, connections, unmatched_alarms, exposures = [], [], [], []
+    # Regions are independent: side by side.
+    for found, links, alarms, open_rules, failed in parallel(lambda ctx: collect_region(ctx, cfg.access), regions):
         resources += found
         connections += links
         unmatched_alarms += alarms
+        exposures += open_rules
         errors += failed
 
     if errors and not resources:
@@ -119,6 +154,11 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
     connections = [c for c in connections if c.source in known and c.target in known]
     spend, failed = collect_cost(cfg, sessions, previous.cost if previous else None, now)
     errors += failed
+    who = None
+    if cfg.access:
+        logins, service_roles, failed = collect_logins(sessions, now)
+        errors += failed
+        who = Access(logins=logins, service_roles=service_roles, exposures=exposures)
     return Snapshot(
         collected_at=now,
         group_by_tag=cfg.group_by_tag,
@@ -126,6 +166,7 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
         connections=connections,
         unmatched_alarms=unmatched_alarms,
         cost=spend,
+        access=who,
         errors=errors,
     )
 

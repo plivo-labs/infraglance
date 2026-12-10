@@ -12,6 +12,10 @@ poll_interval_minutes: 15
 # Needs the ce:GetCostAndUsage permission, and the grouping tag activated as a cost allocation tag.
 cost_refresh_hours: 24
 
+# Read who can get into the account (IAM users, their keys, roles that people, other accounts or GitHub may
+# assume) and which security group rules are open to the internet. Needs read access to IAM.
+access: true
+
 # Resources are grouped by the value of this tag (for example a service or team name).
 # Cost is reported per group, and resources without the tag are listed as "not tagged".
 group_by_tag: service

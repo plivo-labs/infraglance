@@ -3,7 +3,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from infraglance.models import Connection, Cost, CostLine, DayCost, Resource, Snapshot
+from infraglance.models import Access, Connection, Cost, CostLine, DayCost, Exposure, Login, Resource, Snapshot
 
 ACCOUNT, REGION = "demo", "us-east-1"
 
@@ -108,6 +108,89 @@ def _cost(now: datetime) -> Cost:
     )
 
 
+# kind, name, how it gets in, admin, days since last use (None = no use on record), health, issues
+_LOGINS = [
+    ("root", "Root user", "Password with MFA", True, 210, "ok", []),
+    ("sso", "Administrators", "AWS single sign-on", True, 0, "ok", []),
+    ("sso", "Developers", "AWS single sign-on", False, 0, "ok", []),
+    ("sso", "ReadOnly", "AWS single sign-on", False, 3, "ok", []),
+    ("user", "ci-deployer", "1 access key", False, 0, "warn", ["Access key is 412 days old"]),
+    (
+        "user",
+        "old-contractor",
+        "Password",
+        False,
+        190,
+        "bad",
+        ["Signs in with a password and no second factor (MFA)", "Not used in the last 90 days"],
+    ),
+    ("github", "github-deploy", "repo:example/shop:ref:refs/heads/main", False, 0, "ok", []),
+    ("account", "monitoring-readonly", "All of account 222222222222", False, 1, "ok", []),
+    (
+        "account",
+        "partner-admin",
+        "All of account 333333333333",
+        True,
+        None,
+        "warn",
+        ["Another AWS account has administrator access", "No use on record"],
+    ),
+]
+
+# security group, ports, used by (resource ids), public, health, issue
+_EXPOSURES = [
+    ("public-alb", "TCP 443", ["alb-public"], True, "ok", "Web traffic to a load balancer, as expected"),
+    ("jumpbox-ssh", "TCP 22 (SSH)", ["jumpbox"], True, "bad", "SSH is reachable from the internet"),
+    ("load-test", "TCP 8080", ["load-test"], True, "warn", "TCP 8080 is reachable from the internet"),
+    (
+        "shop-db-debug",
+        "TCP 5432 (PostgreSQL)",
+        ["shop-db"],
+        False,
+        "warn",
+        "PostgreSQL is open to any address; nothing using it has a public address today",
+    ),
+    ("launch-wizard-3", "All ports", [], False, "off", "Nothing uses this security group"),
+]
+
+
+def _access(now: datetime) -> Access:
+    names = {id_: name for id_, _, name, *_ in _RESOURCES}
+    return Access(
+        logins=[
+            Login(
+                id=f"{kind}/{name}",
+                kind=kind,
+                name=name,
+                account=ACCOUNT,
+                via=via,
+                admin=admin,
+                last_used=None if days is None else now - timedelta(days=days),
+                health=health,
+                issues=issues,
+            )
+            for kind, name, via, admin, days, health, issues in _LOGINS
+        ],
+        service_roles=24,
+        exposures=[
+            Exposure(
+                id=group,
+                account=ACCOUNT,
+                region=REGION,
+                group_id=f"sg-{n:03d}",
+                group_name=group,
+                ports=ports,
+                used_by=[names[r] for r in used],
+                resources=used,
+                public=public,
+                health=health,
+                issue=issue,
+            )
+            for n, (group, ports, used, public, health, issue) in enumerate(_EXPOSURES)
+        ],
+    )
+
+
 def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
     resources = [
         Resource(
@@ -135,4 +218,5 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
         resources=resources,
         connections=connections,
         cost=_cost(now),
+        access=_access(now),
     )

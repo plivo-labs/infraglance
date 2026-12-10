@@ -54,6 +54,44 @@ class Cost(BaseModel):
     daily: list[DayCost]  # the last 30 complete days, oldest first
 
 
+class Login(BaseModel):
+    """Something that can sign in to an account or assume a role in it."""
+
+    id: str  # the ARN
+    # the root user, an IAM user, people through single sign-on, another AWS account, GitHub Actions,
+    # another identity provider, or a role with no limit on who may assume it
+    kind: Literal["root", "user", "sso", "account", "github", "federated", "anyone"]
+    name: str
+    account: str
+    via: str  # how it gets in: "Password with MFA, 1 access key", "All of account 111111111111", ...
+    admin: bool  # holds AdministratorAccess
+    last_used: datetime | None = None
+    health: Health
+    issues: list[str] = []
+
+
+class Exposure(BaseModel):
+    """One security group rule that admits any address."""
+
+    id: str
+    account: str
+    region: str
+    group_id: str
+    group_name: str
+    ports: str  # "TCP 5432 (PostgreSQL)", "All ports", ...
+    used_by: list[str]  # names of what the group is attached to
+    resources: list[str] = []  # Resource.id of those that are in the snapshot
+    public: bool  # something using the group has a public address
+    health: Health
+    issue: str
+
+
+class Access(BaseModel):
+    logins: list[Login]
+    service_roles: int  # roles only AWS services may assume; counted, not listed
+    exposures: list[Exposure]
+
+
 class Snapshot(BaseModel):
     collected_at: datetime
     demo: bool = False
@@ -62,4 +100,5 @@ class Snapshot(BaseModel):
     connections: list[Connection]
     unmatched_alarms: list[str] = []  # firing alarms that belong to no collected resource
     cost: Cost | None = None  # None = not collected: switched off, or Cost Explorer has not answered yet
+    access: Access | None = None  # None = switched off
     errors: list[str] = []  # collectors that failed in this run; their resources are missing
