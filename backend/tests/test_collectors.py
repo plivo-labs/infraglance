@@ -1,23 +1,12 @@
 """Each collector against moto's in-memory AWS: no network, no real account."""
 
-import boto3
 import pytest
 from botocore.exceptions import ClientError
-from moto import mock_aws
 
 from infraglance import collect, config, links
-from infraglance.collectors import COLLECTORS, Context, Facts, alb, ec2, ecs, rds, sqs
+from infraglance.collectors import COLLECTORS, Facts, alb, ec2, ecs, rds, sqs
 
 REGION = "us-east-1"
-
-
-@pytest.fixture
-def ctx(monkeypatch):
-    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
-        monkeypatch.setenv(name, "testing")
-    monkeypatch.delenv("AWS_PROFILE", raising=False)
-    with mock_aws():
-        yield Context("dev", "123456789012", REGION, "Service", boto3.Session(region_name=REGION))
 
 
 def by_name(collected):

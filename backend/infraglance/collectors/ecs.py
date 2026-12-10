@@ -1,5 +1,7 @@
 """ECS services, across every cluster."""
 
+import re
+
 from infraglance.collectors.base import Collected, Context, batches, parallel, tag_dict
 from infraglance.models import Health
 
@@ -10,6 +12,18 @@ def _health(running: int, desired: int) -> Health:
     if running >= desired:
         return "ok"
     return "bad" if running == 0 else "warn"
+
+
+def _why(service: dict) -> str | None:
+    """ECS records why it could not start tasks in the service's events, newest first, as
+    "(service name) was unable to place a task because ...". The service name and the closing pointer to the
+    AWS docs are dropped: neither says what went wrong."""
+    events = service.get("events") or []
+    if not events:
+        return None
+    message = re.sub(r"^\(service [^)]*\) ", "", events[0]["message"])
+    message = re.sub(r"\s*For more information, see .*$", "", message)
+    return message[:1].upper() + message[1:]
 
 
 def collect(ctx: Context) -> Collected:
@@ -32,7 +46,9 @@ def collect(ctx: Context) -> Collected:
             running, desired = s["runningCount"], s["desiredCount"]
             target_groups = [lb["targetGroupArn"] for lb in s.get("loadBalancers", []) if lb.get("targetGroupArn")]
             if target_groups:
-                out.facts.target_groups[s["serviceArn"]] = target_groups
+                out.facts.service_target_groups[s["serviceArn"]] = target_groups
+            cluster = s["clusterArn"].rsplit("/", 1)[-1]
+            out.facts.alarm_targets["Service", f"{cluster}/{s['serviceName']}"] = s["serviceArn"]
             out.resources.append(
                 ctx.resource(
                     id=s["serviceArn"],
@@ -40,8 +56,9 @@ def collect(ctx: Context) -> Collected:
                     name=s["serviceName"],
                     health=_health(running, desired),
                     status=f"{running} of {desired} tasks running",
+                    issue=_why(s) if running < desired else None,
                     tags=tag_dict(s.get("tags"), "key", "value"),
-                    details={"cluster": s["clusterArn"].rsplit("/", 1)[-1], "launch_type": s.get("launchType", "")},
+                    details={"cluster": cluster, "launch_type": s.get("launchType", "")},
                 )
             )
     return out

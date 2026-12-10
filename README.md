@@ -5,7 +5,8 @@ and who can reach it. A small self-hosted service that reads your accounts with 
 every 15 minutes.
 
 > **Status: early development.** Working today: the inventory of load balancers, EC2 instances, ECS services,
-> RDS instances and SQS queues, and a map of how they connect. Alarm-based health, cost and access are being built.
+> RDS instances and SQS queues, a map of how they connect, and health for each one (state, load balancer targets,
+> dead-letter queues and firing CloudWatch alarms). Cost and access are being built.
 
 ## Try it (demo mode, no AWS account needed)
 

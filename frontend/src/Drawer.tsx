@@ -76,6 +76,19 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
                 </div>
               )}
 
+              {r.alarms.length > 0 && (
+                <>
+                  <div className="sec">Firing alarms ({r.alarms.length})</div>
+                  <ul className="plain">
+                    {r.alarms.map((a) => (
+                      <li key={a} className="wrap">
+                        {a}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
               {details.length > 0 && (
                 <>
                   <div className="sec">Details</div>

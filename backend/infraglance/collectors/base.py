@@ -39,6 +39,7 @@ class Context:
         status: str,
         tags: dict[str, str],
         details: dict[str, str] | None = None,
+        issue: str | None = None,
     ) -> Resource:
         """A Resource with the account, region and group filled in."""
         return Resource(
@@ -50,6 +51,7 @@ class Context:
             group=tags.get(self.group_by_tag) or None,
             health=health,
             status=status,
+            issue=issue,
             tags=tags,
             details=details or {},
         )
@@ -57,18 +59,22 @@ class Context:
 
 @dataclass
 class Facts:
-    """What collectors learn that is only useful for linking resources of different services (see links.py)."""
+    """What collectors learn that is only useful for linking resources of different services, or for judging
+    their health together (see links.py and health.py)."""
 
-    target_groups: dict[str, list[str]] = field(default_factory=dict)  # ECS service id -> its target group ARNs
+    service_target_groups: dict[str, list[str]] = field(default_factory=dict)  # ECS service id -> target group ARNs
+    target_group_balancers: dict[str, list[str]] = field(default_factory=dict)  # target group ARN -> load balancers
+    target_group_types: dict[str, str] = field(default_factory=dict)  # target group ARN -> instance | ip | lambda
+    target_states: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # target group -> (target, state)
     instances: dict[str, str] = field(default_factory=dict)  # EC2 instance id -> resource id
     security_groups: dict[str, list[str]] = field(default_factory=dict)  # resource id -> the groups it is in
     databases: dict[str, tuple[list[str], int]] = field(default_factory=dict)  # resource id -> (its groups, port)
+    # (dimension, value) of a CloudWatch metric -> the resource it describes, e.g. ("QueueName", "jobs")
+    alarm_targets: dict[tuple[str, str], str] = field(default_factory=dict)
 
     def merge(self, other: "Facts") -> None:
-        self.target_groups |= other.target_groups
-        self.instances |= other.instances
-        self.security_groups |= other.security_groups
-        self.databases |= other.databases
+        for name in self.__dataclass_fields__:
+            getattr(self, name).update(getattr(other, name))
 
 
 @dataclass
