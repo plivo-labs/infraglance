@@ -40,6 +40,38 @@ export interface Cost {
   daily: { day: string; amount: number }[]
 }
 
+export interface Login {
+  id: string
+  kind: 'root' | 'user' | 'sso' | 'account' | 'github' | 'federated' | 'anyone'
+  name: string
+  account: string
+  via: string // how it gets in
+  admin: boolean
+  last_used: string | null
+  health: Health
+  issues: string[]
+}
+
+export interface Exposure {
+  id: string
+  account: string
+  region: string
+  group_id: string
+  group_name: string
+  ports: string
+  used_by: string[]
+  resources: string[] // Resource.id of the users that are in the snapshot
+  public: boolean
+  health: Health
+  issue: string
+}
+
+export interface Access {
+  logins: Login[]
+  service_roles: number
+  exposures: Exposure[]
+}
+
 export interface Snapshot {
   collected_at: string
   demo: boolean
@@ -48,6 +80,7 @@ export interface Snapshot {
   connections: Connection[]
   unmatched_alarms: string[]
   cost: Cost | null
+  access: Access | null
   errors: string[]
 }
 

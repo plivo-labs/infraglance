@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
 import { HealthIcon, Icon, ICON, TypeTag } from './components'
+import { AccessPage } from './Access'
 import { CostPage } from './Cost'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
@@ -9,20 +10,20 @@ import { ago, type Filters, NO_FILTERS, NOT_LINKED, search } from './lib'
 import { InfraMap } from './Map'
 import { Overview } from './Overview'
 
-type Page = 'overview' | 'map' | 'inventory' | 'cost'
+type Page = 'overview' | 'map' | 'inventory' | 'cost' | 'access'
 
 const NAV: { page: Page; label: string; icon: string }[] = [
   { page: 'overview', label: 'Overview', icon: ICON.overview },
   { page: 'map', label: 'Map', icon: ICON.map },
   { page: 'inventory', label: 'Inventory', icon: ICON.inventory },
   { page: 'cost', label: 'Cost', icon: ICON.cost },
+  { page: 'access', label: 'Access', icon: ICON.access },
 ]
-const SOON: { label: string; icon: string }[] = [{ label: 'Access', icon: ICON.access }]
 
 type Theme = 'light' | 'dark'
 const THEME_KEY = 'infraglance-theme'
 
-const PAGES: Page[] = ['overview', 'map', 'inventory', 'cost']
+const PAGES: Page[] = ['overview', 'map', 'inventory', 'cost', 'access']
 const pageFromHash = (): Page => PAGES.find((p) => location.hash === `#${p}`) ?? 'overview'
 
 export function App() {
@@ -119,14 +120,6 @@ export function App() {
           <button key={n.page} className={page === n.page ? 'on' : ''} onClick={() => go(n.page)}>
             <Icon d={n.icon} />
             {n.label}
-          </button>
-        ))}
-        <div className="navh">Coming soon</div>
-        {SOON.map((n) => (
-          <button key={n.label} disabled title="Not built yet">
-            <Icon d={n.icon} />
-            {n.label}
-            <span className="soon">Soon</span>
           </button>
         ))}
         <div className="foot">
@@ -239,6 +232,7 @@ export function App() {
                 />
               )}
               {page === 'cost' && <CostPage snapshot={snapshot} onFilter={showFiltered} />}
+              {page === 'access' && <AccessPage snapshot={snapshot} now={now} onOpen={setOpenId} />}
               {page === 'inventory' && (
                 <Inventory snapshot={snapshot} filters={filters} onFilter={setFilters} onOpen={setOpenId} />
               )}

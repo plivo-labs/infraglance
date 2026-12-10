@@ -195,20 +195,6 @@ button {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
-.side > button:disabled {
-  cursor: default;
-  color: var(--faint);
-}
-.soon {
-  margin-left: auto;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0 7px;
-}
 .foot {
   margin-top: auto;
   font-size: 12px;
@@ -1238,6 +1224,27 @@ ul.plain li {
 }
 .btn:hover {
   filter: brightness(1.08);
+}
+
+/* access */
+th.wide {
+  width: 34%;
+}
+.tagx.admin {
+  margin-left: 8px;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.linkbtn.block {
+  display: block;
+  padding: 0;
+  text-align: left;
+}
+td .sub {
+  margin-top: 2px;
 }
 
 /* cost */
