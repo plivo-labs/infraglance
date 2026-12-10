@@ -1,0 +1,49 @@
+name: Deploy
+
+# Builds the image, pushes it to Amazon ECR and restarts the ECS service that runs it.
+# It does nothing until these repository variables are set (Settings > Secrets and variables > Actions > Variables):
+#   AWS_DEPLOY_ROLE_ARN  role GitHub may assume through OIDC, allowed to push to the repository and update the service
+#   AWS_REGION           region of the ECR repository and the ECS service
+#   ECR_REPOSITORY       name of the ECR repository
+#   ECS_CLUSTER, ECS_SERVICE   optional; without them the image is pushed and nothing is restarted
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job prove to AWS which repository and branch it is; no stored keys
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Build and push
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker build -t "$registry/$ECR_REPOSITORY:$GITHUB_SHA" -t "$registry/$ECR_REPOSITORY:latest" .
+          docker push --all-tags "$registry/$ECR_REPOSITORY"
+      - name: Restart the service on the new image
+        if: env.ECS_CLUSTER != '' && env.ECS_SERVICE != ''
+        run: |
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment --query service.serviceName
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
