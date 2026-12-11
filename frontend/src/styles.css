@@ -252,6 +252,30 @@ header {
   background: var(--raised);
   border: 1px solid var(--line);
 }
+/* With several accounts the label becomes a switch: every account, or one of them. */
+.seg.pick {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+.seg.pick button {
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+.seg.pick button:hover {
+  color: var(--ink);
+}
+.seg.pick button.on {
+  background: var(--accent);
+  color: #fff;
+}
 .fresh {
   display: flex;
   align-items: center;

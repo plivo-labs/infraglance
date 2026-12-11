@@ -52,6 +52,7 @@ class Cost(BaseModel):
     by_service: list[CostLine]  # per AWS service
     untagged_by_service: list[CostLine]  # the part with no grouping tag, per AWS service
     daily: list[DayCost]  # the last 30 complete days, oldest first
+    by_account: dict[str, "Cost"] = {}  # the same figures per account; empty when there is only one
 
 
 class Login(BaseModel):
@@ -89,6 +90,7 @@ class Exposure(BaseModel):
 class Access(BaseModel):
     logins: list[Login]
     service_roles: int  # roles only AWS services may assume; counted, not listed
+    service_roles_by_account: dict[str, int] = {}
     exposures: list[Exposure]
 
 

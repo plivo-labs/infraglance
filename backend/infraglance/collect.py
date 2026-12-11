@@ -74,9 +74,11 @@ def collect_region(
     return resources, connections, unmatched_alarms, exposures, errors
 
 
-def collect_logins(sessions: dict[str, tuple[boto3.Session, str]], now: datetime) -> tuple[list[Login], int, list[str]]:
-    """Every account's logins, how many roles are for AWS services only, and the errors met. IAM is not regional,
-    so this runs once per account."""
+def collect_logins(
+    sessions: dict[str, tuple[boto3.Session, str]], now: datetime
+) -> tuple[list[Login], dict[str, int], list[str]]:
+    """Every account's logins, how many roles in each account are for AWS services only, and the errors met.
+    IAM is not regional, so this runs once per account."""
 
     def run(item: tuple[str, tuple[boto3.Session, str]]) -> tuple[list[Login], int] | str:
         name, (session, account_id) = item
@@ -86,12 +88,12 @@ def collect_logins(sessions: dict[str, tuple[boto3.Session, str]], now: datetime
             log.exception("logins failed for account %s", name)
             return f"{name} logins: {e}"
 
-    got = parallel(run, sessions.items())
-    found = [g for g in got if not isinstance(g, str)]
+    got = dict(zip(sessions, parallel(run, sessions.items()), strict=True))
+    found = {name: g for name, g in got.items() if not isinstance(g, str)}
     return (
-        [login for logins, _ in found for login in logins],
-        sum(service_roles for _, service_roles in found),
-        [g for g in got if isinstance(g, str)],
+        [login for logins, _ in found.values() for login in logins],
+        {name: service_roles for name, (_, service_roles) in found.items()},
+        [g for g in got.values() if isinstance(g, str)],
     )
 
 
@@ -115,9 +117,9 @@ def collect_cost(
             log.exception("cost failed for account %s", name)
             return f"{name} cost: {e}"
 
-    got = parallel(run, sessions.items())
-    errors = [g for g in got if isinstance(g, str)]
-    return (previous if errors else cost.merge([g for g in got if isinstance(g, Cost)])), errors
+    got = dict(zip(sessions, parallel(run, sessions.items()), strict=True))
+    errors = [g for g in got.values() if isinstance(g, str)]
+    return (previous if errors else cost.merge({name: g for name, g in got.items() if isinstance(g, Cost)})), errors
 
 
 def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
@@ -158,7 +160,12 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
     if cfg.access:
         logins, service_roles, failed = collect_logins(sessions, now)
         errors += failed
-        who = Access(logins=logins, service_roles=service_roles, exposures=exposures)
+        who = Access(
+            logins=logins,
+            service_roles=sum(service_roles.values()),
+            service_roles_by_account=service_roles,
+            exposures=exposures,
+        )
     return Snapshot(
         collected_at=now,
         group_by_tag=cfg.group_by_tag,

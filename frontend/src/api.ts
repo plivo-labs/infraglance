@@ -38,6 +38,7 @@ export interface Cost {
   by_service: CostLine[]
   untagged_by_service: CostLine[]
   daily: { day: string; amount: number }[]
+  by_account: Record<string, Cost> // the same figures per account; empty when there is only one
 }
 
 export interface Login {
@@ -69,6 +70,7 @@ export interface Exposure {
 export interface Access {
   logins: Login[]
   service_roles: number
+  service_roles_by_account: Record<string, number>
   exposures: Exposure[]
 }
 

@@ -92,8 +92,10 @@ def _sum_lines(groups: list[list[CostLine]]) -> list[CostLine]:
     )
 
 
-def merge(costs: list[Cost]) -> Cost:
-    """Several accounts' cost as one: the same tag value or AWS service in two accounts is one line."""
+def merge(by_account: dict[str, Cost]) -> Cost:
+    """Several accounts' cost as one: the same tag value or AWS service in two accounts is one line.
+    Each account's own figures are kept beside the total."""
+    costs = list(by_account.values())
     if len(costs) == 1:
         return costs[0]
     days: dict[date, float] = defaultdict(float)
@@ -109,4 +111,5 @@ def merge(costs: list[Cost]) -> Cost:
         by_service=_sum_lines([c.by_service for c in costs]),
         untagged_by_service=_sum_lines([c.untagged_by_service for c in costs]),
         daily=[DayCost(day=day, amount=round(amount, 2)) for day, amount in sorted(days.items())],
+        by_account=by_account,
     )
