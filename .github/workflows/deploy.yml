@@ -1,15 +1,22 @@
 name: Deploy
 
 # Builds the image, pushes it to Amazon ECR and restarts the ECS service that runs it.
-# It does nothing until these are set (Settings > Secrets and variables > Actions).
-# Secret:
-#   AWS_DEPLOY_ROLE_ARN  role GitHub may assume through OIDC, allowed to push to the repository and update the service.
-#                        A secret, not a variable, because it contains the AWS account ID and this job's logs may be
-#                        public; the account ID is masked in everything the job prints.
-# Variables:
-#   AWS_REGION           region of the ECR repository and the ECS service
-#   ECR_REPOSITORY       name of the ECR repository
-#   ECS_CLUSTER, ECS_SERVICE   optional; without them the image is pushed and nothing is restarted
+# There are two targets, each optional: the first one, and a production one that runs only after the first
+# succeeded (or is not set up). A target does nothing until its settings exist
+# (Settings > Secrets and variables > Actions).
+#
+# First target
+#   Secret:
+#     AWS_DEPLOY_ROLE_ARN  role GitHub may assume through OIDC, allowed to push to the repository and update the
+#                          service. A secret, not a variable, because it contains the AWS account ID and this job's
+#                          logs may be public; the account ID is masked in everything the job prints.
+#   Variables:
+#     AWS_REGION           region of the ECR repository and the ECS service
+#     ECR_REPOSITORY       name of the ECR repository
+#     ECS_CLUSTER, ECS_SERVICE   optional; without them the image is pushed and nothing is restarted
+#
+# Production target: the same names with a PROD_ prefix
+#   (PROD_AWS_DEPLOY_ROLE_ARN, PROD_AWS_REGION, PROD_ECR_REPOSITORY, PROD_ECS_CLUSTER, PROD_ECS_SERVICE).
 
 on:
   push:
@@ -18,37 +25,33 @@ on:
 
 permissions:
   contents: read
-  id-token: write # lets the job prove to AWS which repository and branch it is; no stored keys
+  id-token: write
 
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  first:
     if: vars.ECR_REPOSITORY != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
-      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-          mask-aws-account-id: true
-      - name: Build and push
-        run: |
-          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
-          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
-          docker build -t "$registry/$ECR_REPOSITORY:$GITHUB_SHA" -t "$registry/$ECR_REPOSITORY:latest" .
-          docker push --all-tags "$registry/$ECR_REPOSITORY"
-      - name: Restart the service on the new image
-        if: env.ECS_CLUSTER != '' && env.ECS_SERVICE != ''
-        run: |
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment --query service.serviceName
-          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+    uses: ./.github/workflows/deploy-to.yml
+    with:
+      aws-region: ${{ vars.AWS_REGION }}
+      ecr-repository: ${{ vars.ECR_REPOSITORY }}
+      ecs-cluster: ${{ vars.ECS_CLUSTER }}
+      ecs-service: ${{ vars.ECS_SERVICE }}
+    secrets:
+      role-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+
+  production:
+    needs: first
+    # Runs when the first target succeeded or was skipped, never after it failed.
+    if: ${{ !cancelled() && needs.first.result != 'failure' && vars.PROD_ECR_REPOSITORY != '' }}
+    uses: ./.github/workflows/deploy-to.yml
+    with:
+      aws-region: ${{ vars.PROD_AWS_REGION }}
+      ecr-repository: ${{ vars.PROD_ECR_REPOSITORY }}
+      ecs-cluster: ${{ vars.PROD_ECS_CLUSTER }}
+      ecs-service: ${{ vars.PROD_ECS_SERVICE }}
+    secrets:
+      role-arn: ${{ secrets.PROD_AWS_DEPLOY_ROLE_ARN }}

@@ -1,0 +1,55 @@
+name: Deploy to one target
+
+# The steps of one deployment: build the image, push it to Amazon ECR, restart the ECS service that runs it.
+# Called by deploy.yml once per target; it is not started on its own.
+
+on:
+  workflow_call:
+    inputs:
+      aws-region:
+        type: string
+        required: true
+      ecr-repository:
+        type: string
+        required: true
+      ecs-cluster:
+        type: string
+        default: ''
+      ecs-service:
+        type: string
+        default: ''
+    secrets:
+      role-arn:
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # lets the job prove to AWS which repository and branch it is; no stored keys
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_REGION: ${{ inputs.aws-region }}
+      ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+      ECS_CLUSTER: ${{ inputs.ecs-cluster }}
+      ECS_SERVICE: ${{ inputs.ecs-service }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+          mask-aws-account-id: true
+      - name: Build and push
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker build -t "$registry/$ECR_REPOSITORY:$GITHUB_SHA" -t "$registry/$ECR_REPOSITORY:latest" .
+          docker push --all-tags "$registry/$ECR_REPOSITORY"
+      - name: Restart the service on the new image
+        if: env.ECS_CLUSTER != '' && env.ECS_SERVICE != ''
+        run: |
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment --query service.serviceName
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
