@@ -2,6 +2,7 @@ name: Deploy to one target
 
 # The steps of one deployment: build the image, push it to Amazon ECR, restart the ECS service that runs it.
 # Called by deploy.yml once per target; it is not started on its own.
+# Every name that describes the target arrives as a secret, so GitHub masks it in the logs, which may be public.
 
 on:
   workflow_call:
@@ -9,18 +10,15 @@ on:
       aws-region:
         type: string
         required: true
-      ecr-repository:
-        type: string
-        required: true
-      ecs-cluster:
-        type: string
-        default: ''
-      ecs-service:
-        type: string
-        default: ''
     secrets:
       role-arn:
         required: true
+      ecr-repository:
+        required: true
+      ecs-cluster:
+        required: false
+      ecs-service:
+        required: false
 
 permissions:
   contents: read
@@ -32,9 +30,9 @@ jobs:
     timeout-minutes: 20
     env:
       AWS_REGION: ${{ inputs.aws-region }}
-      ECR_REPOSITORY: ${{ inputs.ecr-repository }}
-      ECS_CLUSTER: ${{ inputs.ecs-cluster }}
-      ECS_SERVICE: ${{ inputs.ecs-service }}
+      ECR_REPOSITORY: ${{ secrets.ecr-repository }}
+      ECS_CLUSTER: ${{ secrets.ecs-cluster }}
+      ECS_SERVICE: ${{ secrets.ecs-service }}
     steps:
       - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4

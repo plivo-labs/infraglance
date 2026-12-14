@@ -15,6 +15,8 @@ name: Deploy
 #     ECR_REPOSITORY       name of the ECR repository
 #     ECS_CLUSTER, ECS_SERVICE   optional; without them the image is pushed and nothing is restarted
 #
+# The repository, cluster and service names are handed to the deploy steps as secrets, so they are masked in the logs.
+#
 # Production target: the same names with a PROD_ prefix
 #   (PROD_AWS_DEPLOY_ROLE_ARN, PROD_AWS_REGION, PROD_ECR_REPOSITORY, PROD_ECS_CLUSTER, PROD_ECS_SERVICE).
 
@@ -37,11 +39,11 @@ jobs:
     uses: ./.github/workflows/deploy-to.yml
     with:
       aws-region: ${{ vars.AWS_REGION }}
+    secrets:
+      role-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
       ecr-repository: ${{ vars.ECR_REPOSITORY }}
       ecs-cluster: ${{ vars.ECS_CLUSTER }}
       ecs-service: ${{ vars.ECS_SERVICE }}
-    secrets:
-      role-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
 
   production:
     needs: first
@@ -50,8 +52,8 @@ jobs:
     uses: ./.github/workflows/deploy-to.yml
     with:
       aws-region: ${{ vars.PROD_AWS_REGION }}
+    secrets:
+      role-arn: ${{ secrets.PROD_AWS_DEPLOY_ROLE_ARN }}
       ecr-repository: ${{ vars.PROD_ECR_REPOSITORY }}
       ecs-cluster: ${{ vars.PROD_ECS_CLUSTER }}
       ecs-service: ${{ vars.PROD_ECS_SERVICE }}
-    secrets:
-      role-arn: ${{ secrets.PROD_AWS_DEPLOY_ROLE_ARN }}
