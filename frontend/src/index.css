@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+/* Plivo design tokens (github.com/plivo/design-tokens): the palette as custom properties for light
+   and .dark, then its Tailwind mapping: colours, the one 2px corner, the type ramp (text-p-400,
+   text-label, ...) and the font roles (font-sans Inter, font-display Sora, font-mono JetBrains
+   Mono). The faces themselves are bundled in main.tsx. */
+@import '@plivo/tokens/colors.css';
+@import '@plivo/tokens/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Where shadcn and the palette use one name for different things, shadcn's meaning wins here:
+   every primitive in components/ui is written against it. */
+@theme inline {
+  /* shadcn's secondary is a quiet fill under ink text; the palette's --secondary is slate TEXT. */
+  --color-secondary: hsl(var(--surface-2));
+  --color-secondary-foreground: hsl(var(--foreground));
+  /* Marks (state text, dots, 12% washes). The palette's same-named pairs are pale tint fills. */
+  --color-success: hsl(var(--status-success));
+  --color-warning: hsl(var(--status-warning));
+  /* The palette's slate text, which the remap above took the short name from. */
+  --color-ink-muted: hsl(var(--secondary));
+  /* Charts take their colours by role from the palette's ramp, never a hex. */
+  --color-chart-1: hsl(var(--chart-1));
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground text-p-400;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+/* A live state can pulse; everything else holds still. */
+@keyframes ig-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ig-pulse {
+    animation: ig-pulse 2s ease-in-out infinite;
+  }
+}

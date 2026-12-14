@@ -1,5 +1,12 @@
+import { X } from 'lucide-react'
+
 import type { Health, Snapshot } from './api'
-import { GroupName, Status, TypeTag } from './components'
+import { DataTable, Empty, GroupName, PageHeader, Status, TypeTag } from './components'
+import { Button } from './components/ui/button'
+import { Card } from './components/ui/card'
+import { Input } from './components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import { type Filters, HEALTH, HEALTH_ORDER, matches, NO_FILTERS, NOT_TAGGED, severalAccounts } from './lib'
 
 interface Props {
@@ -10,6 +17,33 @@ interface Props {
 }
 
 const unique = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b))
+const ANY = '__any' // the select cannot hold an empty value, so "no filter" needs one of its own
+
+interface PickProps {
+  label: string // what the filter is of, for screen readers
+  any: string // what the unfiltered choice says
+  value: string
+  options: [value: string, label: string][]
+  onChange: (value: string) => void
+}
+
+function Pick({ label, any, value, options, onChange }: PickProps) {
+  return (
+    <Select value={value || ANY} onValueChange={(v) => onChange(v === ANY ? '' : v)}>
+      <SelectTrigger aria-label={label} className="min-w-36">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ANY}>{any}</SelectItem>
+        {options.map(([v, text]) => (
+          <SelectItem key={v} value={v}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
 
 export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
   const all = snapshot.resources
@@ -18,7 +52,7 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
   const regions = unique(all.map((r) => r.region))
   const several = severalAccounts(all)
   const groupNames = unique(all.flatMap((r) => (r.group ? [r.group] : [])))
-  // The type chips count what the other filters leave, so a chip never promises rows it cannot show.
+  // The type buttons count what the other filters leave, so a button never promises rows it cannot show.
   // A type those filters leave nothing of is not offered at all, unless it is the one selected.
   const linked = new Set(snapshot.connections.flatMap((c) => [c.source, c.target]))
   const others = all.filter((r) => matches(r, { ...filters, type: '' }, linked))
@@ -30,109 +64,111 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
       .filter(([t, n]) => n > 0 || t === filters.type),
   ]
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
+  const tag = snapshot.group_by_tag
 
   return (
     <>
-      <div className="title">
-        <h1>Inventory</h1>
-        <p>Every resource. Click a row for details.</p>
-      </div>
+      <PageHeader title="Inventory">Every resource. Click a row for details.</PageHeader>
 
-      <div className="card">
-        <div className="filters">
+      <Card className="gap-0 py-0">
+        {/* Filters sit in a hairline bar directly above the table. */}
+        <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
           {chips.map(([t, n]) => (
-            <button className={`chip ${filters.type === t ? 'on' : ''}`} key={t} onClick={() => set({ type: t })}>
-              {t ? t.toUpperCase() : 'All'}
-              <b>{n}</b>
-            </button>
+            <Button
+              key={t}
+              size="sm"
+              variant={filters.type === t ? 'default' : 'outline'}
+              aria-pressed={filters.type === t}
+              onClick={() => set({ type: t })}
+            >
+              {t || 'All'}
+              <span className="tabular-nums opacity-60">{n}</span>
+            </Button>
           ))}
-          <span className="sp" />
-          <input placeholder="Filter by name…" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
-          <select
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+          <Input
+            className="w-64"
+            placeholder="Filter by name"
+            aria-label="Filter by name"
+            value={filters.q}
+            onChange={(e) => set({ q: e.target.value })}
+          />
+          <Pick
+            label={tag}
+            any={`Any ${tag.toLowerCase()}`}
             value={filters.group}
-            onChange={(e) => set({ group: e.target.value })}
-            aria-label={snapshot.group_by_tag}
-          >
-            <option value="">Any {snapshot.group_by_tag.toLowerCase()}</option>
-            <option value={NOT_TAGGED}>Not tagged</option>
-            {groupNames.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
-          <select
+            options={[[NOT_TAGGED, 'Not tagged'], ...groupNames.map((g): [string, string] => [g, g])]}
+            onChange={(group) => set({ group })}
+          />
+          <Pick
+            label="Health"
+            any="Any health"
             value={filters.health}
-            onChange={(e) => set({ health: e.target.value as Health | '' })}
-            aria-label="Health"
-          >
-            <option value="">Any health</option>
-            {HEALTH_ORDER.map((h) => (
-              <option key={h} value={h}>
-                {HEALTH[h].label}
-              </option>
-            ))}
-          </select>
+            options={HEALTH_ORDER.map((h): [string, string] => [h, HEALTH[h].label])}
+            onChange={(health) => set({ health: health as Health | '' })}
+          />
           {regions.length > 1 && (
-            <select value={filters.region} onChange={(e) => set({ region: e.target.value })} aria-label="Region">
-              <option value="">Any region</option>
-              {regions.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
+            <Pick
+              label="Region"
+              any="Any region"
+              value={filters.region}
+              options={regions.map((r): [string, string] => [r, r])}
+              onChange={(region) => set({ region })}
+            />
           )}
           {filters.linked && (
-            <button className="chip on" onClick={() => set({ linked: '' })} title="Remove this filter">
-              No connections ×
-            </button>
+            <Button size="sm" variant="secondary" onClick={() => set({ linked: '' })} title="Remove this filter">
+              No connections
+              <X />
+            </Button>
           )}
           {filtered && (
-            <button className="linkbtn" onClick={() => onFilter(NO_FILTERS)}>
+            <Button size="sm" variant="ghost" onClick={() => onFilter(NO_FILTERS)}>
               Clear
-            </button>
+            </Button>
           )}
+          <span className="ml-auto text-xs-400 text-muted-foreground">
+            Showing <span className="font-mono text-foreground tabular-nums">{rows.length}</span> of{' '}
+            <span className="font-mono text-foreground tabular-nums">{all.length}</span> resources
+          </span>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th className="cap">{snapshot.group_by_tag}</th>
-              <th>Health</th>
-              <th>Status</th>
-              {several && <th>Account</th>}
-              <th>Region</th>
-            </tr>
-          </thead>
-          <tbody>
+        <DataTable>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Name</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>{tag}</TableHead>
+              <TableHead>Health</TableHead>
+              <TableHead>Status</TableHead>
+              {several && <TableHead>Account</TableHead>}
+              <TableHead>Region</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((r) => (
-              <tr className="click" key={r.id} onClick={() => onOpen(r.id)}>
-                <td className="name">{r.name}</td>
-                <td>
+              <TableRow className="cursor-pointer" key={r.id} onClick={() => onOpen(r.id)}>
+                <TableCell className="text-s-500">{r.name}</TableCell>
+                <TableCell>
                   <TypeTag type={r.type} />
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   <GroupName group={r.group} />
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   <Status health={r.health} />
-                </td>
-                <td>{r.status}</td>
-                {several && <td>{r.account}</td>}
-                <td>{r.region}</td>
-              </tr>
+                </TableCell>
+                <TableCell className="text-ink-muted">{r.status}</TableCell>
+                {several && <TableCell className="text-ink-muted">{r.account}</TableCell>}
+                <TableCell className="font-mono text-xs-400 text-ink-muted [&&]:whitespace-nowrap">
+                  {r.region}
+                </TableCell>
+              </TableRow>
             ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={several ? 7 : 6} className="empty">
-                  Nothing matches these filters.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        <div className="tfoot sub">
-          Showing <b className="num">{rows.length}</b> of <b className="num">{all.length}</b> resources
-        </div>
-      </div>
+          </TableBody>
+        </DataTable>
+        {rows.length === 0 && <Empty>Nothing matches these filters.</Empty>}
+      </Card>
     </>
   )
 }
