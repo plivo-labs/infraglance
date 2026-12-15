@@ -16,7 +16,9 @@
   --color-secondary: hsl(var(--surface-2));
   --color-secondary-foreground: hsl(var(--foreground));
   /* Marks (state text, dots, 12% washes). The palette's same-named pairs are pale tint fills. */
-  --color-success: hsl(var(--status-success));
+  --color-success: hsl(var(--brand-text));
+  /* Healthy is shown in the brand blue, not the palette's green: every "ok" mark, tag, bar and ring. */
+  --color-status-success: hsl(var(--brand-text));
   --color-warning: hsl(var(--status-warning));
   /* The palette's slate text, which the remap above took the short name from. */
   --color-ink-muted: hsl(var(--secondary));
