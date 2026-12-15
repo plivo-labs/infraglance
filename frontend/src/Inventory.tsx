@@ -1,6 +1,6 @@
 import type { Health, Snapshot } from './api'
 import { GroupName, Status, TypeTag } from './components'
-import { type Filters, HEALTH, HEALTH_ORDER, matches, NO_FILTERS, NOT_TAGGED } from './lib'
+import { type Filters, HEALTH, HEALTH_ORDER, matches, NO_FILTERS, NOT_TAGGED, severalAccounts } from './lib'
 
 interface Props {
   snapshot: Snapshot
@@ -16,6 +16,7 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
   const set = (patch: Partial<Filters>) => onFilter({ ...filters, ...patch })
   const types = unique(all.map((r) => r.type))
   const regions = unique(all.map((r) => r.region))
+  const several = severalAccounts(all)
   const groupNames = unique(all.flatMap((r) => (r.group ? [r.group] : [])))
   // The type chips count what the other filters leave, so a chip never promises rows it cannot show.
   // A type those filters leave nothing of is not offered at all, unless it is the one selected.
@@ -97,6 +98,7 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
               <th className="cap">{snapshot.group_by_tag}</th>
               <th>Health</th>
               <th>Status</th>
+              {several && <th>Account</th>}
               <th>Region</th>
             </tr>
           </thead>
@@ -114,12 +116,13 @@ export function Inventory({ snapshot, filters, onFilter, onOpen }: Props) {
                   <Status health={r.health} />
                 </td>
                 <td>{r.status}</td>
+                {several && <td>{r.account}</td>}
                 <td>{r.region}</td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="empty">
+                <td colSpan={several ? 7 : 6} className="empty">
                   Nothing matches these filters.
                 </td>
               </tr>

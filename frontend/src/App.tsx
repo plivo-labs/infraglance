@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
 import { HealthIcon, Icon, ICON, TypeTag } from './components'
@@ -6,7 +6,7 @@ import { AccessPage } from './Access'
 import { CostPage } from './Cost'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
-import { ago, type Filters, NO_FILTERS, NOT_LINKED, search } from './lib'
+import { ago, type Filters, NO_FILTERS, NOT_LINKED, scope, search, severalAccounts } from './lib'
 import { InfraMap } from './Map'
 import { Overview } from './Overview'
 
@@ -22,13 +22,23 @@ const NAV: { page: Page; label: string; icon: string }[] = [
 
 type Theme = 'light' | 'dark'
 const THEME_KEY = 'infraglance-theme'
+const ACCOUNT_KEY = 'infraglance-account'
+
+function remembered(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
 
 const PAGES: Page[] = ['overview', 'map', 'inventory', 'cost', 'access']
 const pageFromHash = (): Page => PAGES.find((p) => location.hash === `#${p}`) ?? 'overview'
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null)
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const [whole, setWhole] = useState<Snapshot | null>(null)
+  const [chosen, setChosen] = useState(() => remembered(ACCOUNT_KEY))
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState<Page>(pageFromHash)
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
@@ -49,7 +59,7 @@ export function App() {
         .then(([m, s]) => {
           if (stop) return
           setMeta(m)
-          setSnapshot(s)
+          setWhole(s)
           setError(null)
         })
         .catch((e: Error) => {
@@ -91,6 +101,20 @@ export function App() {
     }
     setTheme(next)
   }
+  // '' = every account. A remembered account that is no longer configured counts as every account.
+  const account = meta?.accounts.includes(chosen) ? chosen : ''
+  const snapshot = useMemo(() => whole && scope(whole, account), [whole, account])
+  const pick = (a: string) => {
+    try {
+      localStorage.setItem(ACCOUNT_KEY, a)
+    } catch {
+      // As with the theme: the choice then lasts for this visit only.
+    }
+    setChosen(a)
+    setFilters(NO_FILTERS)
+    setMapSelected(null)
+    setOpenId(null)
+  }
   const go = (p: Page) => {
     location.hash = p
     setPage(p)
@@ -103,6 +127,7 @@ export function App() {
 
   const hits = snapshot && query.trim() ? snapshot.resources.filter((r) => search(r, query)).slice(0, 8) : []
   const open = snapshot?.resources.find((r) => r.id === openId) ?? null
+  const several = !!snapshot && severalAccounts(snapshot.resources)
   // Twice the poll interval without a new snapshot means the collector is failing.
   const stale = !!snapshot && !!meta && now - Date.parse(snapshot.collected_at) > meta.poll_interval_minutes * 120_000
 
@@ -136,10 +161,22 @@ export function App() {
           </div>
         )}
         <header>
-          {meta && meta.accounts.length > 0 && (
+          {meta && meta.accounts.length === 1 && (
             <div className="seg">
-              {meta.accounts.map((a) => (
-                <span key={a}>{a}</span>
+              <span>{meta.accounts[0]}</span>
+            </div>
+          )}
+          {meta && meta.accounts.length > 1 && (
+            <div className="seg pick" role="group" aria-label="Account">
+              {['', ...meta.accounts].map((a) => (
+                <button
+                  key={a}
+                  className={account === a ? 'on' : ''}
+                  aria-pressed={account === a}
+                  onClick={() => pick(a)}
+                >
+                  {a || 'All accounts'}
+                </button>
               ))}
             </div>
           )}
@@ -177,7 +214,10 @@ export function App() {
                   >
                     <HealthIcon health={r.health} />
                     <span className="name">{r.name}</span>
-                    <span className="sub">{r.group ?? 'Not tagged'}</span>
+                    <span className="sub">
+                      {several && `${r.account} · `}
+                      {r.group ?? 'Not tagged'}
+                    </span>
                     <TypeTag type={r.type} />
                   </button>
                 ))}

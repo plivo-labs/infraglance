@@ -66,10 +66,12 @@ def test_cost_is_split_by_tag_and_by_aws_service():
 
 def test_costs_of_several_accounts_add_up():
     one = cost.collect(FakeCostExplorer(), "Service", NOW)
-    both = cost.merge([one, one])
+    both = cost.merge({"dev": one, "prod": one})
     assert (both.month_to_date, both.last_month) == (90, 280)
     assert both.by_group[0] == CostLine(name="shop", month_to_date=60, last_month=200)
     assert both.daily[0].amount == 24.7
+    assert both.by_account == {"dev": one, "prod": one}, "each account's own figures stay available"
+    assert cost.merge({"dev": one}) is one
 
 
 def _cfg(**kwargs) -> config.Config:
@@ -91,6 +93,16 @@ def test_cost_is_reused_until_it_is_old_enough(monkeypatch):
 
     assert collect.collect_cost(_cfg(cost_refresh_hours=0), sessions, None, NOW) == (None, [])
     assert len(calls) == 2, "0 switches cost off"
+
+
+def test_each_account_keeps_its_own_cost_beside_the_total(monkeypatch):
+    monkeypatch.setattr(cost, "client", lambda session: session)
+    monkeypatch.setattr(cost, "collect", lambda ce, tag, now: _a_cost(now).model_copy(update={"month_to_date": ce}))
+    sessions = {"dev": (1, "111111111111"), "prod": (5, "222222222222")}
+
+    total, errors = collect.collect_cost(_cfg(), sessions, None, NOW)
+    assert (total.month_to_date, errors) == (6, [])
+    assert {name: c.month_to_date for name, c in total.by_account.items()} == {"dev": 1, "prod": 5}
 
 
 def test_a_failed_cost_refresh_keeps_the_previous_cost(monkeypatch):

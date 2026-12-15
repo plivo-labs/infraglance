@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import type { Exposure, Health, Login, Snapshot } from './api'
 import { HealthIcon, Icon, ICON } from './components'
-import { HEALTH_ORDER } from './lib'
+import { HEALTH_ORDER, severalAccounts } from './lib'
 
 interface Props {
   snapshot: Snapshot
@@ -62,6 +62,7 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
     )
   }
 
+  const several = severalAccounts([...access.logins, ...access.exposures])
   const logins = [...access.logins].sort((a, b) => byRisk(a, b) || a.name.localeCompare(b.name))
   const kinds = KIND_ORDER.filter((k) => logins.some((l) => l.kind === k))
   const shownLogins = logins.filter((l) => !kind || l.kind === kind)
@@ -144,6 +145,7 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
             <thead>
               <tr>
                 <th className="wide">Name</th>
+                {several && <th>Account</th>}
                 <th>Type</th>
                 <th>Gets in with</th>
                 <th>Last used</th>
@@ -152,7 +154,7 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
             </thead>
             <tbody>
               {shownLogins.map((l) => (
-                <LoginRow key={l.id} login={l} now={now} />
+                <LoginRow key={l.id} login={l} now={now} several={several} />
               ))}
             </tbody>
           </table>
@@ -176,17 +178,24 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
                 <th>Security group</th>
                 <th>Ports</th>
                 <th>Used by</th>
+                {several && <th>Account</th>}
                 <th>Region</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {shownRules.map((e) => (
-                <RuleRow key={`${e.region}/${e.id}`} rule={e} names={names} onOpen={onOpen} />
+                <RuleRow
+                  key={`${e.account}/${e.region}/${e.id}`}
+                  rule={e}
+                  names={names}
+                  several={several}
+                  onOpen={onOpen}
+                />
               ))}
               {shownRules.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={several ? 6 : 5} className="empty">
                     No security group in use admits any address.
                   </td>
                 </tr>
@@ -208,7 +217,7 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
   )
 }
 
-function LoginRow({ login: l, now }: { login: Login; now: number }) {
+function LoginRow({ login: l, now, several }: { login: Login; now: number; several: boolean }) {
   return (
     <tr>
       <td>
@@ -216,6 +225,7 @@ function LoginRow({ login: l, now }: { login: Login; now: number }) {
         {l.admin && <span className="tagx admin">Admin</span>}
         {l.issues.length > 0 && <div className="sub">{l.issues.join(' · ')}</div>}
       </td>
+      {several && <td className="nowrap">{l.account}</td>}
       <td>
         <span className="tagx">{KIND[l.kind]}</span>
       </td>
@@ -233,10 +243,11 @@ function LoginRow({ login: l, now }: { login: Login; now: number }) {
 interface RuleRowProps {
   rule: Exposure
   names: Map<string, string>
+  several: boolean
   onOpen: (id: string) => void
 }
 
-function RuleRow({ rule: e, names, onOpen }: RuleRowProps) {
+function RuleRow({ rule: e, names, several, onOpen }: RuleRowProps) {
   const linked = e.resources.filter((id) => names.has(id))
   const linkedNames = new Set(linked.map((id) => names.get(id)))
   const others = e.used_by.filter((name) => !linkedNames.has(name))
@@ -261,6 +272,7 @@ function RuleRow({ rule: e, names, onOpen }: RuleRowProps) {
         {others.length > 3 && <div className="sub">and {others.length - 3} more</div>}
         {e.used_by.length === 0 && <span className="dimmed">Nothing</span>}
       </td>
+      {several && <td className="nowrap">{e.account}</td>}
       <td className="nowrap">{e.region}</td>
       <td>
         <Verdict health={e.health} />

@@ -1,4 +1,4 @@
-import type { Health, Resource } from './api'
+import type { Health, Resource, Snapshot } from './api'
 
 export const HEALTH: Record<Health, { label: string; icon: string }> = {
   ok: { label: 'Healthy', icon: '✓' },
@@ -40,6 +40,28 @@ export function matches(r: Resource, f: Filters, linked: Set<string>): boolean {
 
 export const search = (r: Resource, q: string) =>
   `${r.name} ${r.type} ${r.group ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())
+
+/** The snapshot as it would be if only this account had been read. '' = every account, unchanged. */
+export function scope(s: Snapshot, account: string): Snapshot {
+  if (!account) return s
+  const resources = s.resources.filter((r) => r.account === account)
+  const ids = new Set(resources.map((r) => r.id))
+  return {
+    ...s,
+    resources,
+    connections: s.connections.filter((c) => ids.has(c.source) && ids.has(c.target)),
+    cost: s.cost && (s.cost.by_account[account] ?? null),
+    access: s.access && {
+      logins: s.access.logins.filter((l) => l.account === account),
+      service_roles: s.access.service_roles_by_account[account] ?? 0,
+      service_roles_by_account: s.access.service_roles_by_account,
+      exposures: s.access.exposures.filter((e) => e.account === account),
+    },
+  }
+}
+
+/** True when the rows come from more than one account, so each row has to say which. */
+export const severalAccounts = (rows: { account: string }[]) => new Set(rows.map((r) => r.account)).size > 1
 
 export interface Group {
   name: string
