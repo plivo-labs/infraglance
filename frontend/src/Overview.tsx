@@ -1,6 +1,24 @@
+import { ChevronRight, Layers, Link2, Tag, TriangleAlert } from 'lucide-react'
+
 import type { Health, Snapshot } from './api'
-import { HealthBar, HealthIcon, HealthRing, Icon, ICON, Status, TypeTag } from './components'
+import {
+  DataTable,
+  Empty,
+  HealthBar,
+  HealthRing,
+  NUM,
+  PageHeader,
+  Section,
+  Stat,
+  Stats,
+  Status,
+  StatusDot,
+  TextButton,
+  TypeTag,
+} from './components'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import { count, type Filters, groups, HEALTH, NO_FILTERS, NOT_TAGGED, usd } from './lib'
+import { cn } from './lib/utils'
 
 interface Props {
   snapshot: Snapshot
@@ -11,6 +29,8 @@ interface Props {
 
 const ATTENTION_LIMIT = 6
 const RING_ORDER: Health[] = ['ok', 'warn', 'bad', 'off']
+const ROW =
+  'flex w-full items-center gap-3 px-5 text-left transition-colors duration-(--duration-fast) outline-none hover:bg-surface focus-visible:bg-surface disabled:pointer-events-none disabled:opacity-50'
 
 export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
   const all = snapshot.resources
@@ -26,201 +46,170 @@ export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
     .map((type) => ({ type, resources: all.filter((r) => r.type === type) }))
     .sort((a, b) => b.resources.length - a.resources.length || a.type.localeCompare(b.type))
   const largest = Math.max(1, ...types.map((t) => t.resources.length))
-
-  const tiles: {
-    label: string
-    value: number
-    sub: string
-    icon: string
-    tone: string
-    go: () => void
-  }[] = [
-    {
-      label: 'Resources',
-      value: all.length,
-      sub: `in ${byGroup.length} ${byGroup.length === 1 ? 'group' : 'groups'}`,
-      icon: ICON.stack,
-      tone: 'accent',
-      go: () => onFilter(NO_FILTERS),
-    },
-    {
-      label: 'Need attention',
-      value: problems.length,
-      sub: `${count(all, 'bad')} down · ${count(all, 'warn')} degraded`,
-      icon: ICON.alert,
-      tone: problems.length ? (count(all, 'bad') ? 'bad' : 'warn') : 'ok',
-      go: () => health(count(all, 'bad') ? 'bad' : 'warn'),
-    },
-    {
-      label: 'Not tagged',
-      value: untagged.length,
-      sub: `no "${tag}" tag`,
-      icon: ICON.tag,
-      tone: untagged.length ? 'warn' : 'ok',
-      go: () => onFilter({ ...NO_FILTERS, group: NOT_TAGGED }),
-    },
-    {
-      label: 'Connections',
-      value: snapshot.connections.length,
-      sub: 'links between resources',
-      icon: ICON.link,
-      tone: 'accent',
-      go: onMap,
-    },
-  ]
+  const down = count(all, 'bad')
 
   return (
     <>
-      <div className="title">
-        <h1>Overview</h1>
-        <p>Everything in your accounts at a glance</p>
-      </div>
+      <PageHeader title="Overview">Everything in your accounts at a glance</PageHeader>
 
-      <div className="kpis">
-        {tiles.map((t) => (
-          <button className="card kpi" key={t.label} onClick={t.go}>
-            <span className={`badge ${t.tone}`}>
-              <Icon d={t.icon} />
-            </span>
-            <span className="l">{t.label}</span>
-            <span className="v">{t.value.toLocaleString()}</span>
-            <span className="s">{t.sub}</span>
-          </button>
-        ))}
-      </div>
+      <Stats>
+        <Stat
+          label="Resources"
+          value={all.length.toLocaleString()}
+          sub={`in ${byGroup.length} ${byGroup.length === 1 ? 'group' : 'groups'}`}
+          icon={Layers}
+          onClick={() => onFilter(NO_FILTERS)}
+        />
+        <Stat
+          label="Need attention"
+          value={problems.length.toLocaleString()}
+          sub={`${down} down, ${count(all, 'warn')} degraded`}
+          icon={TriangleAlert}
+          tone={problems.length ? (down ? 'bad' : 'warn') : 'ok'}
+          onClick={() => health(down ? 'bad' : 'warn')}
+        />
+        <Stat
+          label="Not tagged"
+          value={untagged.length.toLocaleString()}
+          sub={`no "${tag}" tag`}
+          icon={Tag}
+          tone={untagged.length ? 'warn' : 'ok'}
+          onClick={() => onFilter({ ...NO_FILTERS, group: NOT_TAGGED })}
+        />
+        <Stat
+          label="Connections"
+          value={snapshot.connections.length.toLocaleString()}
+          sub="links between resources"
+          icon={Link2}
+          onClick={onMap}
+        />
+      </Stats>
 
-      <div className="three">
-        <div className="card">
-          <h2>Health</h2>
-          <div className="healthcard">
+      <div className="mb-6 grid gap-4 xl:grid-cols-3">
+        <Section title="Health">
+          <div className="flex flex-col items-center gap-4 py-5">
             <HealthRing resources={all} onPick={health} />
-            <ul className="ringkey">
+            <ul className="w-full">
               {RING_ORDER.map((h) => (
                 <li key={h}>
-                  <button onClick={() => health(h)} disabled={count(all, h) === 0}>
-                    <HealthIcon health={h} />
-                    <span>{HEALTH[h].label}</span>
-                    <b className="num">{count(all, h)}</b>
-                    <span className="pct num">{percent(count(all, h))}%</span>
+                  <button className={cn(ROW, 'h-9')} onClick={() => health(h)} disabled={count(all, h) === 0}>
+                    <StatusDot health={h} />
+                    <span className="flex-1 text-s-400">{HEALTH[h].label}</span>
+                    <span className="font-mono text-s-500 tabular-nums">{count(all, h)}</span>
+                    <span className="w-10 text-right font-mono text-xs-400 text-muted-foreground tabular-nums">
+                      {percent(count(all, h))}%
+                    </span>
                   </button>
                 </li>
               ))}
             </ul>
           </div>
-        </div>
+        </Section>
 
-        <div className="card">
-          <h2>By type</h2>
-          <ul className="types">
+        <Section title="By type">
+          <ul className="py-2">
             {types.map((t) => (
               <li key={t.type}>
-                <button onClick={() => onFilter({ ...NO_FILTERS, type: t.type })}>
-                  <TypeTag type={t.type} />
-                  <span
-                    className="track"
-                    style={{
-                      width: `${(t.resources.length / largest) * 100}%`,
-                    }}
-                  >
-                    <HealthBar resources={t.resources} />
+                <button className={cn(ROW, 'h-11')} onClick={() => onFilter({ ...NO_FILTERS, type: t.type })}>
+                  <span className="w-12">
+                    <TypeTag type={t.type} />
                   </span>
-                  <b className="num">{t.resources.length}</b>
+                  <span className="flex-1">
+                    {/* The bar's length is the type's size beside the largest type. */}
+                    <span className="block" style={{ width: `${(t.resources.length / largest) * 100}%` }}>
+                      <HealthBar resources={t.resources} />
+                    </span>
+                  </span>
+                  <span className="w-8 text-right font-mono text-s-500 tabular-nums">{t.resources.length}</span>
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
 
-        <div className="card">
-          <h2>
-            Needs attention <span>{problems.length}</span>
-          </h2>
-          <ul className="att">
+        <Section title="Needs attention" count={problems.length}>
+          <ul>
             {problems.slice(0, ATTENTION_LIMIT).map((r) => (
-              <li key={r.id}>
-                <button onClick={() => onOpen(r.id)}>
-                  <HealthIcon health={r.health} />
-                  <span>
-                    <span className="name">{r.name}</span>
-                    <span className="sub">{r.issue ?? r.status}</span>
+              <li key={r.id} className="border-b last:border-b-0">
+                <button className={cn(ROW, 'py-2.5')} onClick={() => onOpen(r.id)}>
+                  <StatusDot health={r.health} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-s-500">{r.name}</span>
+                    <span className="block truncate text-xs-400 text-muted-foreground">{r.issue ?? r.status}</span>
                   </span>
-                  <span className="go">
-                    <Icon d={ICON.chevron} />
-                  </span>
+                  <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                 </button>
               </li>
             ))}
-            {problems.length > ATTENTION_LIMIT && (
-              <li>
-                <button className="more" onClick={() => health(count(all, 'bad') ? 'bad' : 'warn')}>
-                  See all {problems.length} in Inventory
-                </button>
-              </li>
-            )}
-            {problems.length === 0 && (
-              <li className="empty">
-                <HealthIcon health="ok" />
-                Nothing is {HEALTH.bad.label.toLowerCase()} or degraded.
-              </li>
-            )}
           </ul>
+          {problems.length > ATTENTION_LIMIT && (
+            <div className="border-t px-5 py-3 text-s-400">
+              <TextButton onClick={() => health(down ? 'bad' : 'warn')}>
+                See all {problems.length} in Inventory
+              </TextButton>
+            </div>
+          )}
+          {problems.length === 0 && (
+            <Empty>
+              <StatusDot health="ok" className="mr-2" />
+              Nothing is {HEALTH.bad.label.toLowerCase()} or degraded.
+            </Empty>
+          )}
           {snapshot.unmatched_alarms.length > 0 && (
-            <div className="other-alarms">
-              <div className="sec">Other firing alarms ({snapshot.unmatched_alarms.length})</div>
-              <p className="sub">These belong to nothing Infraglance collects.</p>
-              <ul className="plain">
+            <div className="border-t px-5 py-4">
+              <div className="text-label text-muted-foreground">
+                Other firing alarms ({snapshot.unmatched_alarms.length})
+              </div>
+              <p className="mt-1 text-xs-400 text-muted-foreground">These belong to nothing Infraglance collects.</p>
+              <ul className="mt-2 space-y-1 text-s-400">
                 {snapshot.unmatched_alarms.map((a) => (
-                  <li key={a} className="wrap">
+                  <li key={a} className="break-words">
                     {a}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-        </div>
+        </Section>
       </div>
 
-      <div className="card">
-        <h2>
-          <span className="cap">By {tag}</span> <span>{byGroup.length}</span>
-          <span className="hint right">Click a row to see its resources</span>
-        </h2>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th className="cap">{tag}</th>
-                <th>Resources</th>
-                <th>Health</th>
-                <th>Breakdown</th>
-                {spend && <th className="r">Cost this month</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {byGroup.map((g) => (
-                <tr className="click" key={g.name} onClick={() => onFilter({ ...NO_FILTERS, group: g.name })}>
-                  <td className="name">{g.name}</td>
-                  <td className="num">{g.resources.length}</td>
-                  <td>
-                    <Status health={g.worst} />
-                  </td>
-                  <td>
-                    <HealthBar resources={g.resources} />
-                  </td>
-                  {spend && <td className="r num">{spend.has(g.name) ? usd(spend.get(g.name)!) : '—'}</td>}
-                </tr>
-              ))}
-              {byGroup.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="empty">
-                    No resource carries the "{tag}" tag.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Section title={`By ${tag}`} count={byGroup.length} hint="Click a row to see its resources">
+        <DataTable>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>{tag}</TableHead>
+              <TableHead className="text-right">Resources</TableHead>
+              <TableHead>Health</TableHead>
+              <TableHead className="w-1/4">Breakdown</TableHead>
+              {spend && <TableHead className="text-right">Cost this month</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {byGroup.map((g) => (
+              <TableRow
+                key={g.name}
+                className="cursor-pointer"
+                onClick={() => onFilter({ ...NO_FILTERS, group: g.name })}
+              >
+                <TableCell className="text-s-500">{g.name}</TableCell>
+                <TableCell className={NUM}>{g.resources.length}</TableCell>
+                <TableCell>
+                  <Status health={g.worst} />
+                </TableCell>
+                <TableCell>
+                  <HealthBar resources={g.resources} />
+                </TableCell>
+                {spend && (
+                  <TableCell className={cn(NUM, !spend.has(g.name) && 'text-muted-foreground')}>
+                    {spend.has(g.name) ? usd(spend.get(g.name)!) : '-'}
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </DataTable>
+        {byGroup.length === 0 && <Empty>No resource carries the "{tag}" tag.</Empty>}
+      </Section>
     </>
   )
 }

@@ -1,28 +1,46 @@
+import {
+  CircleDollarSign,
+  LayoutDashboard,
+  type LucideIcon,
+  Lock,
+  Moon,
+  Rows3,
+  Search,
+  Share2,
+  Sun,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
-import { HealthIcon, Icon, ICON, TypeTag } from './components'
 import { AccessPage } from './Access'
+import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
+import { Notice, StatusDot, TypeTag } from './components'
+import { Badge } from './components/ui/badge'
+import { Button } from './components/ui/button'
+import { Input } from './components/ui/input'
+import { Skeleton } from './components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
 import { CostPage } from './Cost'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
 import { ago, type Filters, NO_FILTERS, NOT_LINKED, scope, search, severalAccounts } from './lib'
+import { cn } from './lib/utils'
 import { InfraMap } from './Map'
 import { Overview } from './Overview'
 
 type Page = 'overview' | 'map' | 'inventory' | 'cost' | 'access'
 
-const NAV: { page: Page; label: string; icon: string }[] = [
-  { page: 'overview', label: 'Overview', icon: ICON.overview },
-  { page: 'map', label: 'Map', icon: ICON.map },
-  { page: 'inventory', label: 'Inventory', icon: ICON.inventory },
-  { page: 'cost', label: 'Cost', icon: ICON.cost },
-  { page: 'access', label: 'Access', icon: ICON.access },
+const NAV: { page: Page; label: string; icon: LucideIcon }[] = [
+  { page: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { page: 'map', label: 'Map', icon: Share2 },
+  { page: 'inventory', label: 'Inventory', icon: Rows3 },
+  { page: 'cost', label: 'Cost', icon: CircleDollarSign },
+  { page: 'access', label: 'Access', icon: Lock },
 ]
 
 type Theme = 'light' | 'dark'
 const THEME_KEY = 'infraglance-theme'
 const ACCOUNT_KEY = 'infraglance-account'
+const EVERY_ACCOUNT = 'all' // the switch needs a value for "no account chosen"
 
 function remembered(key: string): string {
   try {
@@ -48,7 +66,7 @@ export function App() {
   const [now, setNow] = useState(Date.now)
   // index.html has already set the theme on <html> before the first paint; this only mirrors and changes it.
   const [theme, setTheme] = useState<Theme>(() =>
-    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+    document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   )
   const searchBox = useRef<HTMLInputElement>(null)
 
@@ -93,7 +111,7 @@ export function App() {
 
   const toggleTheme = () => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    document.documentElement.dataset.theme = next
+    document.documentElement.classList.toggle('dark', next === 'dark')
     try {
       localStorage.setItem(THEME_KEY, next)
     } catch {
@@ -132,66 +150,77 @@ export function App() {
   const stale = !!snapshot && !!meta && now - Date.parse(snapshot.collected_at) > meta.poll_interval_minutes * 120_000
 
   return (
-    <div className="app">
-      <nav className="side">
-        <div className="brand">
-          <span className="logo">
-            <Icon d={ICON.logo} />
+    <div className="grid min-h-screen grid-cols-[232px_minmax(0,1fr)]">
+      <nav className="sticky top-0 flex h-screen flex-col border-r px-3 py-4">
+        <div className="mb-6 flex items-center gap-2.5 px-2">
+          <span className="grid size-7 place-items-center rounded bg-primary text-primary-foreground">
+            <Share2 className="size-4" aria-hidden="true" />
           </span>
-          Infraglance
+          <span className="font-display text-h4-500">Infraglance</span>
         </div>
-        <div className="navh">Monitor</div>
+        <div className="mb-2 px-2 text-label text-muted-foreground">Monitor</div>
         {NAV.map((n) => (
-          <button key={n.page} className={page === n.page ? 'on' : ''} onClick={() => go(n.page)}>
-            <Icon d={n.icon} />
+          <button
+            key={n.page}
+            aria-current={page === n.page ? 'page' : undefined}
+            className={cn(
+              'mb-0.5 flex h-9 items-center gap-2.5 rounded px-2 text-left transition-colors duration-(--duration-fast) outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              page === n.page
+                ? 'bg-surface-2 text-s-500 text-foreground'
+                : 'text-s-400 text-ink-muted hover:bg-surface hover:text-foreground',
+            )}
+            onClick={() => go(n.page)}
+          >
+            <n.icon className="size-4" aria-hidden="true" />
             {n.label}
           </button>
         ))}
-        <div className="foot">
-          <b>Read-only</b>
+        <div className="mt-auto rounded border bg-surface p-3 text-xs-400 text-muted-foreground">
+          <div className="mb-1 text-label text-foreground">Read-only</div>
           Infraglance never changes anything in AWS.
-          {meta && <div className="ver">v{meta.version}</div>}
+          {meta && <div className="mt-2 font-mono text-xxs-400">v{meta.version}</div>}
         </div>
       </nav>
 
-      <div className="main">
+      <div className="min-w-0">
         {meta?.demo && (
-          <div className="banner">
-            <b>Demo mode</b> · sample data, not a real account. Add a config file to read your own.
+          <div className="border-b bg-surface-2 px-8 py-2 text-s-400 text-ink-muted">
+            <span className="mr-2 text-label text-foreground">Demo mode</span>
+            Sample data, not a real account. Add a config file to read your own.
           </div>
         )}
-        <header>
-          {meta && meta.accounts.length === 1 && (
-            <div className="seg">
-              <span>{meta.accounts[0]}</span>
-            </div>
-          )}
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b bg-background/80 px-8 backdrop-blur">
+          {meta && meta.accounts.length === 1 && <Badge variant="secondary">{meta.accounts[0]}</Badge>}
           {meta && meta.accounts.length > 1 && (
-            <div className="seg pick" role="group" aria-label="Account">
-              {['', ...meta.accounts].map((a) => (
-                <button
-                  key={a}
-                  className={account === a ? 'on' : ''}
-                  aria-pressed={account === a}
-                  onClick={() => pick(a)}
-                >
-                  {a || 'All accounts'}
-                </button>
-              ))}
-            </div>
+            <Tabs value={account || EVERY_ACCOUNT} onValueChange={(a) => pick(a === EVERY_ACCOUNT ? '' : a)}>
+              <TabsList aria-label="Account">
+                {[EVERY_ACCOUNT, ...meta.accounts].map((a) => (
+                  <TabsTrigger key={a} value={a} className="px-3 font-mono text-label">
+                    {a === EVERY_ACCOUNT ? 'All accounts' : a}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           )}
           {snapshot && meta && (
-            <div className={`fresh ${stale ? 'stale' : ''}`}>
-              <span className="pulse" />
-              Updated {ago(snapshot.collected_at, now)} · refreshes every {meta.poll_interval_minutes} min
-              {stale && ' · refresh is failing'}
+            <div className="flex items-center gap-2 text-s-400 text-muted-foreground">
+              <StatusDot health={stale ? 'bad' : 'ok'} className={stale ? '' : 'ig-pulse'} />
+              <span>
+                Updated {ago(snapshot.collected_at, now)}, refreshes every {meta.poll_interval_minutes} min
+                {stale && <span className="text-status-danger">, refresh is failing</span>}
+              </span>
             </div>
           )}
-          <div className="searchbox">
-            <Icon d={ICON.search} />
-            <input
+          <div className="relative ml-auto w-80">
+            <Search
+              className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
               ref={searchBox}
-              placeholder="Search any resource…"
+              className="px-9"
+              placeholder="Search any resource"
+              aria-label="Search any resource"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -201,62 +230,79 @@ export function App() {
                 }
               }}
             />
-            <kbd>/</kbd>
+            <kbd className="pointer-events-none absolute top-2 right-2 rounded border bg-surface px-1.5 font-mono text-xs-400 text-muted-foreground">
+              /
+            </kbd>
             {query.trim() && (
-              <div className="results">
+              <div className="absolute top-11 right-0 left-0 z-40 rounded border bg-popover p-1 shadow-sh1">
                 {hits.map((r) => (
                   <button
                     key={r.id}
+                    className="flex w-full items-center gap-2.5 rounded px-2 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent"
                     onClick={() => {
                       setOpenId(r.id)
                       setQuery('')
                     }}
                   >
-                    <HealthIcon health={r.health} />
-                    <span className="name">{r.name}</span>
-                    <span className="sub">
-                      {several && `${r.account} · `}
-                      {r.group ?? 'Not tagged'}
+                    <StatusDot health={r.health} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-s-500">{r.name}</span>
+                      <span className="block truncate text-xs-400 text-muted-foreground">
+                        {several && `${r.account}, `}
+                        {r.group ?? 'Not tagged'}
+                      </span>
                     </span>
                     <TypeTag type={r.type} />
                   </button>
                 ))}
-                {hits.length === 0 && <div className="none">No resource matches.</div>}
+                {hits.length === 0 && (
+                  <div className="px-2 py-3 text-s-400 text-muted-foreground">No resource matches.</div>
+                )}
               </div>
             )}
           </div>
-          <button
-            className="iconbtn"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            <Icon d={theme === 'dark' ? ICON.sun : ICON.moon} />
-          </button>
+            {theme === 'dark' ? <Sun /> : <Moon />}
+          </Button>
         </header>
 
-        <main>
-          {error && <div className="alarm">{error}</div>}
+        <main className="mx-auto max-w-[1280px] px-8 pt-8 pb-16">
+          {error && (
+            <div className="mb-6">
+              <Notice health="bad">{error}</Notice>
+            </div>
+          )}
           {!snapshot && !error && (
-            <div className="loading" aria-label="Loading">
-              <i />
-              <i />
-              <i />
-              <i />
+            <div aria-label="Loading">
+              <Skeleton className="mb-2 h-8 w-48" />
+              <Skeleton className="mb-6 h-5 w-80" />
+              <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-[118px]" />
+                ))}
+              </div>
+              <Skeleton className="h-96" />
             </div>
           )}
           {snapshot && (
             <>
               {snapshot.errors.length > 0 && (
-                <div className="alarm warn">
-                  <div>
-                    <b>Some resources are missing.</b> These collectors failed in the last refresh:
-                    <ul>
+                <div className="mb-6">
+                  <Notice health="warn">
+                    <span className="text-s-600">Some resources are missing.</span> These collectors failed in the last
+                    refresh:
+                    <ul className="mt-1 list-disc pl-5 text-muted-foreground">
                       {snapshot.errors.map((e) => (
                         <li key={e}>{e}</li>
                       ))}
                     </ul>
-                  </div>
+                  </Notice>
                 </div>
               )}
               {page === 'overview' && (

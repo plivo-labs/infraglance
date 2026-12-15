@@ -1,7 +1,12 @@
+import { Globe, Lock, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Exposure, Health, Login, Snapshot } from './api'
-import { HealthIcon, Icon, ICON } from './components'
+import { DataTable, Empty, PageHeader, Section, Stat, Stats, StatusTag, TextButton } from './components'
+import { Badge } from './components/ui/badge'
+import { Button } from './components/ui/button'
+import { Card } from './components/ui/card'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import { HEALTH_ORDER, severalAccounts } from './lib'
 
 interface Props {
@@ -36,14 +41,9 @@ function lastUsed(iso: string | null, now: number): string {
   return `${Math.round(days / 30)} months ago`
 }
 
-function Verdict({ health }: { health: Health }) {
-  return (
-    <span className={`st ${health}`}>
-      <HealthIcon health={health} />
-      {VERDICT[health]}
-    </span>
-  )
-}
+const Verdict = ({ health }: { health: Health }) => <StatusTag health={health}>{VERDICT[health]}</StatusTag>
+
+const INTRO = 'Who can get into your accounts, and what can be reached from the internet'
 
 export function AccessPage({ snapshot, now, onOpen }: Props) {
   const access = snapshot.access
@@ -53,11 +53,10 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
   if (!access) {
     return (
       <>
-        <div className="title">
-          <h1>Access</h1>
-          <p>Who can get into your accounts, and what can be reached from the internet</p>
-        </div>
-        <div className="card empty-card">Access is switched off in the configuration (access: false).</div>
+        <PageHeader title="Access">{INTRO}</PageHeader>
+        <Card className="py-0">
+          <Empty>Access is switched off in the configuration (access: false).</Empty>
+        </Card>
       </>
     )
   }
@@ -68,6 +67,7 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
   const shownLogins = logins.filter((l) => !kind || l.kind === kind)
   const admins = logins.filter((l) => l.admin)
   const flagged = logins.filter((l) => l.health === 'bad' || l.health === 'warn')
+  const atRisk = logins.filter((l) => l.health === 'bad').length
 
   const rules = [...access.exposures].sort((a, b) => byRisk(a, b) || a.group_name.localeCompare(b.group_name))
   const unused = rules.filter((e) => e.health === 'off')
@@ -76,167 +76,147 @@ export function AccessPage({ snapshot, now, onOpen }: Props) {
   const shownRules = showUnused ? rules : rules.filter((e) => e.health !== 'off')
   const names = new Map(snapshot.resources.map((r) => [r.id, r.name]))
 
-  const tiles = [
-    {
-      label: 'Can get in',
-      value: logins.length,
-      sub: 'people, other accounts and systems',
-      icon: ICON.access,
-      tone: 'accent',
-    },
-    {
-      label: 'Administrators',
-      value: admins.length,
-      sub: 'hold full control of the account',
-      icon: ICON.shield,
-      tone: 'accent',
-    },
-    {
-      label: 'Logins to review',
-      value: flagged.length,
-      sub: `${logins.filter((l) => l.health === 'bad').length} at risk · ${logins.filter((l) => l.health === 'warn').length} to review`,
-      icon: ICON.alert,
-      tone: flagged.length ? (flagged.some((l) => l.health === 'bad') ? 'bad' : 'warn') : 'ok',
-    },
-    {
-      label: 'Reachable from the internet',
-      value: reachable.length,
-      sub: `open firewall rules in use · ${risky.length} to review`,
-      icon: ICON.globe,
-      tone: risky.some((e) => e.health === 'bad') ? 'bad' : risky.length ? 'warn' : 'ok',
-    },
-  ]
-
   return (
     <>
-      <div className="title">
-        <h1>Access</h1>
-        <p>Who can get into your accounts, and what can be reached from the internet</p>
-      </div>
+      <PageHeader title="Access">{INTRO}</PageHeader>
 
-      <div className="kpis">
-        {tiles.map((t) => (
-          <div className="card kpi still" key={t.label}>
-            <span className={`badge ${t.tone}`}>
-              <Icon d={t.icon} />
-            </span>
-            <span className="l">{t.label}</span>
-            <span className="v">{t.value}</span>
-            <span className="s">{t.sub}</span>
-          </div>
-        ))}
-      </div>
+      <Stats>
+        <Stat label="Can get in" value={logins.length} sub="people, other accounts and systems" icon={Lock} />
+        <Stat label="Administrators" value={admins.length} sub="hold full control of the account" icon={ShieldCheck} />
+        <Stat
+          label="Logins to review"
+          value={flagged.length}
+          sub={`${atRisk} at risk, ${flagged.length - atRisk} to review`}
+          icon={TriangleAlert}
+          tone={flagged.length ? (atRisk ? 'bad' : 'warn') : 'ok'}
+        />
+        <Stat
+          label="Reachable from the internet"
+          value={reachable.length}
+          sub={`open firewall rules in use, ${risky.length} to review`}
+          icon={Globe}
+          tone={risky.some((e) => e.health === 'bad') ? 'bad' : risky.length ? 'warn' : 'ok'}
+        />
+      </Stats>
 
-      <div className="card gap">
-        <h2>
-          Who can get in <span>{logins.length}</span>
-          <span className="hint right">people, other accounts and systems that can sign in or assume a role</span>
-        </h2>
-        <div className="filters">
+      <Section
+        title="Who can get in"
+        count={logins.length}
+        hint="people, other accounts and systems that can sign in or assume a role"
+        className="mb-4"
+      >
+        <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
           {(['', ...kinds] as const).map((k) => (
-            <button className={`chip ${kind === k ? 'on' : ''}`} key={k} onClick={() => setKind(k)}>
+            <Button
+              key={k}
+              size="sm"
+              variant={kind === k ? 'default' : 'outline'}
+              aria-pressed={kind === k}
+              onClick={() => setKind(k)}
+            >
               {k ? KIND[k] : 'All'}
-              <b>{k ? logins.filter((l) => l.kind === k).length : logins.length}</b>
-            </button>
+              <span className="tabular-nums opacity-60">
+                {k ? logins.filter((l) => l.kind === k).length : logins.length}
+              </span>
+            </Button>
           ))}
         </div>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th className="wide">Name</th>
-                {several && <th>Account</th>}
-                <th>Type</th>
-                <th>Gets in with</th>
-                <th>Last used</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="max-h-[560px] overflow-y-auto">
+          <DataTable>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-1/3">Name</TableHead>
+                {several && <TableHead>Account</TableHead>}
+                <TableHead>Type</TableHead>
+                <TableHead>Gets in with</TableHead>
+                <TableHead>Last used</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {shownLogins.map((l) => (
                 <LoginRow key={l.id} login={l} now={now} several={several} />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </DataTable>
         </div>
-        <div className="tfoot sub">
+        <div className="border-t px-5 py-3 text-xs-400 text-muted-foreground">
           {access.service_roles} more roles can only be used by AWS services and are not listed.
           {kinds.includes('sso') &&
             " Single sign-on rows are permission sets: who holds each one is managed in the organisation's identity centre and cannot be seen from inside the account."}
         </div>
-      </div>
+      </Section>
 
-      <div className="card gap">
-        <h2>
-          Open to the internet <span>{rules.length - unused.length}</span>
-          <span className="hint right">firewall (security group) rules that admit any address</span>
-        </h2>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Security group</th>
-                <th>Ports</th>
-                <th>Used by</th>
-                {several && <th>Account</th>}
-                <th>Region</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shownRules.map((e) => (
-                <RuleRow
-                  key={`${e.account}/${e.region}/${e.id}`}
-                  rule={e}
-                  names={names}
-                  several={several}
-                  onOpen={onOpen}
-                />
-              ))}
-              {shownRules.length === 0 && (
-                <tr>
-                  <td colSpan={several ? 6 : 5} className="empty">
-                    No security group in use admits any address.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      <Section
+        title="Open to the internet"
+        count={rules.length - unused.length}
+        hint="firewall (security group) rules that admit any address"
+      >
+        <DataTable>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Security group</TableHead>
+              <TableHead>Ports</TableHead>
+              <TableHead>Used by</TableHead>
+              {several && <TableHead>Account</TableHead>}
+              <TableHead>Region</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shownRules.map((e) => (
+              <RuleRow
+                key={`${e.account}/${e.region}/${e.id}`}
+                rule={e}
+                names={names}
+                several={several}
+                onOpen={onOpen}
+              />
+            ))}
+          </TableBody>
+        </DataTable>
+        {shownRules.length === 0 && <Empty>No security group in use admits any address.</Empty>}
         {unused.length > 0 && (
-          <div className="tfoot sub">
+          <div className="border-t px-5 py-3 text-xs-400 text-muted-foreground">
             {unused.length} more open {unused.length === 1 ? 'rule is' : 'rules are'} in security groups that nothing
             uses.{' '}
-            <button className="linkbtn" onClick={() => setShowUnused(!showUnused)}>
-              {showUnused ? 'Hide them' : 'Show them'}
-            </button>
+            <TextButton onClick={() => setShowUnused(!showUnused)}>{showUnused ? 'Hide them' : 'Show them'}</TextButton>
           </div>
         )}
-      </div>
+      </Section>
     </>
   )
 }
 
 function LoginRow({ login: l, now, several }: { login: Login; now: number; several: boolean }) {
   return (
-    <tr>
-      <td>
-        <span className="name wrap">{l.name}</span>
-        {l.admin && <span className="tagx admin">Admin</span>}
-        {l.issues.length > 0 && <div className="sub">{l.issues.join(' · ')}</div>}
-      </td>
-      {several && <td className="nowrap">{l.account}</td>}
-      <td>
-        <span className="tagx">{KIND[l.kind]}</span>
-      </td>
-      <td className="wrap">{l.via}</td>
-      <td className="nowrap" title={l.last_used ? new Date(l.last_used).toLocaleString() : undefined}>
+    <TableRow>
+      <TableCell>
+        <span className="text-s-500">{l.name}</span>
+        {l.admin && (
+          <Badge variant="outline" className="ml-2 border-brand-text/40 text-brand-text">
+            Admin
+          </Badge>
+        )}
+        {l.issues.length > 0 && <div className="mt-0.5 text-xs-400 text-muted-foreground">{l.issues.join(', ')}</div>}
+      </TableCell>
+      {several && <TableCell className="text-ink-muted">{l.account}</TableCell>}
+      <TableCell>
+        <Badge variant="secondary" className="text-ink-muted">
+          {KIND[l.kind]}
+        </Badge>
+      </TableCell>
+      <TableCell className="text-ink-muted">{l.via}</TableCell>
+      <TableCell
+        className="text-ink-muted [&&]:whitespace-nowrap"
+        title={l.last_used ? new Date(l.last_used).toLocaleString() : undefined}
+      >
         {lastUsed(l.last_used, now)}
-      </td>
-      <td>
+      </TableCell>
+      <TableCell>
         <Verdict health={l.health} />
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   )
 }
 
@@ -252,32 +232,30 @@ function RuleRow({ rule: e, names, several, onOpen }: RuleRowProps) {
   const linkedNames = new Set(linked.map((id) => names.get(id)))
   const others = e.used_by.filter((name) => !linkedNames.has(name))
   return (
-    <tr>
-      <td>
-        <span className="name wrap">{e.group_name}</span>
-        <div className="sub mono">{e.group_id}</div>
-      </td>
-      <td className="nowrap">{e.ports}</td>
-      <td>
+    <TableRow>
+      <TableCell>
+        <span className="text-s-500">{e.group_name}</span>
+        <div className="mt-0.5 font-mono text-xs-400 text-muted-foreground">{e.group_id}</div>
+      </TableCell>
+      <TableCell className="font-mono tabular-nums [&&]:whitespace-nowrap">{e.ports}</TableCell>
+      <TableCell>
         {linked.map((id) => (
-          <button className="linkbtn block" key={id} onClick={() => onOpen(id)}>
+          <TextButton className="block text-left" key={id} onClick={() => onOpen(id)}>
             {names.get(id)}
-          </button>
+          </TextButton>
         ))}
         {others.slice(0, 3).map((name) => (
-          <div className="wrap" key={name}>
-            {name}
-          </div>
+          <div key={name}>{name}</div>
         ))}
-        {others.length > 3 && <div className="sub">and {others.length - 3} more</div>}
-        {e.used_by.length === 0 && <span className="dimmed">Nothing</span>}
-      </td>
-      {several && <td className="nowrap">{e.account}</td>}
-      <td className="nowrap">{e.region}</td>
-      <td>
+        {others.length > 3 && <div className="text-xs-400 text-muted-foreground">and {others.length - 3} more</div>}
+        {e.used_by.length === 0 && <span className="text-muted-foreground">Nothing</span>}
+      </TableCell>
+      {several && <TableCell className="text-ink-muted">{e.account}</TableCell>}
+      <TableCell className="font-mono text-xs-400 text-ink-muted [&&]:whitespace-nowrap">{e.region}</TableCell>
+      <TableCell>
         <Verdict health={e.health} />
-        <div className="sub">{e.issue}</div>
-      </td>
-    </tr>
+        <div className="mt-1 text-xs-400 text-muted-foreground">{e.issue}</div>
+      </TableCell>
+    </TableRow>
   )
 }

@@ -1,8 +1,12 @@
+import { CalendarDays, CircleDollarSign, Tag, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 
 import type { CostLine, Snapshot } from './api'
-import { Icon, ICON } from './components'
+import { DataTable, Empty, NUM, PageHeader, Section, Stat, Stats, StatusTag } from './components'
+import { Card } from './components/ui/card'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import { type Filters, NO_FILTERS, NOT_TAGGED, usd } from './lib'
+import { cn } from './lib/utils'
 
 interface Props {
   snapshot: Snapshot
@@ -22,15 +26,14 @@ export function CostPage({ snapshot, onFilter }: Props) {
   if (!cost) {
     return (
       <>
-        <div className="title">
-          <h1>Cost</h1>
-          <p>What your accounts cost, by {tag.toLowerCase()} and by AWS service</p>
-        </div>
-        <div className="card empty-card">
-          {snapshot.demo
-            ? 'No cost data.'
-            : 'No cost data yet. It is read from AWS Cost Explorer, which needs the ce:GetCostAndUsage permission and cost_refresh_hours above 0.'}
-        </div>
+        <PageHeader title="Cost">What your accounts cost, by {tag.toLowerCase()} and by AWS service</PageHeader>
+        <Card className="py-0">
+          <Empty>
+            {snapshot.demo
+              ? 'No cost data.'
+              : 'No cost data yet. It is read from AWS Cost Explorer, which needs the ce:GetCostAndUsage permission and cost_refresh_hours above 0.'}
+          </Empty>
+        </Card>
       </>
     )
   }
@@ -47,68 +50,45 @@ export function CostPage({ snapshot, onFilter }: Props) {
   const untaggedShare = cost.month_to_date > 0 ? Math.round((untagged / cost.month_to_date) * 100) : 0
   const known = new Set(snapshot.resources.map((r) => r.group))
 
-  const tiles = [
-    {
-      label: 'Month to date',
-      value: usd(cost.month_to_date),
-      sub: `${day(cost.through, { month: 'short' })} 1 – ${through.getUTCDate()}`,
-      icon: ICON.cost,
-      tone: 'accent',
-    },
-    {
-      label: 'Projected this month',
-      value: usd(projected),
-      sub: `at ${usd(perDay)} a day, the last 7 days' average`,
-      icon: ICON.trend,
-      tone: 'accent',
-    },
-    {
-      label: 'Last month',
-      value: usd(cost.last_month),
-      sub: `all of ${monthName(lastMonthDate)}`,
-      icon: ICON.calendar,
-      tone: 'accent',
-    },
-    {
-      label: 'Not tagged',
-      value: `${untaggedShare}%`,
-      sub: `${usd(untagged)} this month has no "${tag}" tag`,
-      icon: ICON.tag,
-      tone: untaggedShare ? 'warn' : 'ok',
-    },
-  ]
-
   return (
     <>
-      <div className="title">
-        <h1>Cost</h1>
-        <p>
-          Through {shortDay(cost.through)} · from AWS Cost Explorer, which updates about once a day · unblended cost in
-          USD
-        </p>
-      </div>
+      <PageHeader title="Cost">
+        Through {shortDay(cost.through)}, from AWS Cost Explorer, which updates about once a day. Unblended cost in USD.
+      </PageHeader>
 
-      <div className="kpis">
-        {tiles.map((t) => (
-          <div className="card kpi still" key={t.label}>
-            <span className={`badge ${t.tone}`}>
-              <Icon d={t.icon} />
-            </span>
-            <span className="l">{t.label}</span>
-            <span className="v">{t.value}</span>
-            <span className="s">{t.sub}</span>
-          </div>
-        ))}
-      </div>
+      <Stats>
+        <Stat
+          label="Month to date"
+          value={usd(cost.month_to_date)}
+          sub={`${day(cost.through, { month: 'short' })} 1 to ${through.getUTCDate()}`}
+          icon={CircleDollarSign}
+        />
+        <Stat
+          label="Projected this month"
+          value={usd(projected)}
+          sub={`at ${usd(perDay)} a day, the last 7 days' average`}
+          icon={TrendingUp}
+        />
+        <Stat
+          label="Last month"
+          value={usd(cost.last_month)}
+          sub={`all of ${monthName(lastMonthDate)}`}
+          icon={CalendarDays}
+        />
+        <Stat
+          label="Not tagged"
+          value={`${untaggedShare}%`}
+          sub={`${usd(untagged)} this month has no "${tag}" tag`}
+          icon={Tag}
+          tone={untaggedShare ? 'warn' : 'ok'}
+        />
+      </Stats>
 
-      <div className="card gap">
-        <h2>
-          Daily cost <span className="hint">last {cost.daily.length} days</span>
-        </h2>
+      <Section title="Daily cost" hint={`last ${cost.daily.length} days`} className="mb-4">
         <DailyChart days={cost.daily} />
-      </div>
+      </Section>
 
-      <div className="halves">
+      <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Lines
           title={`By ${tag}`}
           hint="cost per tag value"
@@ -161,51 +141,52 @@ function Lines({ title, hint, lines, total, lastMonth, aws, onPick, canPick }: L
   const ranked = [...lines].sort((a, b) => b.month_to_date - a.month_to_date || b.last_month - a.last_month)
   const largest = Math.max(0.01, ...ranked.map((line) => line.month_to_date))
   return (
-    <div className="card gap">
-      <h2>
-        <span className="plain">{title}</span> <span>{ranked.length}</span>
-        <span className="hint right">{hint}</span>
-      </h2>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th className="r">This month</th>
-              <th>Share</th>
-              <th className="r">{lastMonth}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranked.map((line) => {
-              const pick = onPick && canPick?.(line.name)
-              const share = total > 0 ? (line.month_to_date / total) * 100 : 0
-              return (
-                <tr
-                  key={line.name ?? ''}
-                  className={pick ? 'click' : ''}
-                  onClick={pick ? () => onPick(line.name) : undefined}
-                >
-                  <td className="name">
-                    {(aws ? line.name?.replace(/^(Amazon|AWS) /, '') : line.name) ?? (
-                      <span className="tagx review">Not tagged</span>
-                    )}
-                  </td>
-                  <td className="r num">{usd(line.month_to_date)}</td>
-                  <td className="nowrap">
-                    <span className="share">
-                      <i style={{ width: `${Math.max(0, (line.month_to_date / largest) * 100)}%` }} />
+    <Section title={title} count={ranked.length} hint={hint}>
+      <DataTable>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Name</TableHead>
+            <TableHead className="text-right">This month</TableHead>
+            <TableHead>Share</TableHead>
+            <TableHead className="text-right">{lastMonth}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {ranked.map((line) => {
+            const pick = onPick && canPick?.(line.name)
+            const share = total > 0 ? (line.month_to_date / total) * 100 : 0
+            return (
+              <TableRow
+                key={line.name ?? ''}
+                className={pick ? 'cursor-pointer' : ''}
+                onClick={pick ? () => onPick(line.name) : undefined}
+              >
+                <TableCell className="text-s-500">
+                  {(aws ? line.name?.replace(/^(Amazon|AWS) /, '') : line.name) ?? (
+                    <StatusTag health="warn">Not tagged</StatusTag>
+                  )}
+                </TableCell>
+                <TableCell className={NUM}>{usd(line.month_to_date)}</TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-2">
+                    <span className="h-1.5 w-20 rounded-full bg-surface-2">
+                      <i
+                        className="block h-full rounded-full bg-chart-1"
+                        style={{ width: `${Math.max(0, (line.month_to_date / largest) * 100)}%` }}
+                      />
                     </span>
-                    <span className="num pct">{share >= 0.5 ? `${Math.round(share)}%` : '<1%'}</span>
-                  </td>
-                  <td className="r num dimmed">{usd(line.last_month)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                    <span className="w-9 font-mono text-xs-400 text-muted-foreground tabular-nums">
+                      {share >= 0.5 ? `${Math.round(share)}%` : '<1%'}
+                    </span>
+                  </span>
+                </TableCell>
+                <TableCell className={cn(NUM, 'text-muted-foreground')}>{usd(line.last_month)}</TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </DataTable>
+    </Section>
   )
 }
 
@@ -218,7 +199,7 @@ const TOP = 10
 /** One bar per day. Hovering a day shows its date and amount. */
 function DailyChart({ days }: { days: { day: string; amount: number }[] }) {
   const [hover, setHover] = useState<number | null>(null)
-  if (days.length === 0) return <div className="empty-card">No daily figures yet.</div>
+  if (days.length === 0) return <Empty>No daily figures yet.</Empty>
 
   const peak = Math.max(...days.map((d) => d.amount), 1)
   const step = niceStep(peak / 3)
@@ -230,14 +211,15 @@ function DailyChart({ days }: { days: { day: string; amount: number }[] }) {
   const base = y(0)
   const labelEvery = Math.ceil(days.length / 8)
   const shown = hover === null ? null : days[hover]
+  const tick = 'fill-muted-foreground font-mono text-[10px]'
 
   return (
-    <div className="chart" onMouseLeave={() => setHover(null)}>
+    <div className="relative px-5 pt-5 pb-3" onMouseLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${CW} ${CH}`} width="100%" role="img" aria-label="Cost per day">
         {ticks.map((t) => (
           <g key={t}>
-            <line className="grid" x1={LEFT} x2={CW} y1={y(t)} y2={y(t)} />
-            <text className="tick" x={LEFT - 8} y={y(t) + 3.5} textAnchor="end">
+            <line className="stroke-border" x1={LEFT} x2={CW} y1={y(t)} y2={y(t)} />
+            <text className={tick} x={LEFT - 8} y={y(t) + 3.5} textAnchor="end">
               ${t.toLocaleString('en-US')}
             </text>
           </g>
@@ -245,22 +227,22 @@ function DailyChart({ days }: { days: { day: string; amount: number }[] }) {
         {days.map((d, i) => {
           const x = LEFT + i * slot + (slot - bar) / 2
           const h = Math.max(1, base - y(d.amount))
-          const r = Math.min(3, h)
+          const r = Math.min(2, h)
           return (
             <g key={d.day}>
-              {/* Rounded at the top, square on the baseline. */}
+              {/* The house corner at the top, square on the baseline. */}
               <path
-                className={`bar ${hover === i ? 'on' : ''}`}
+                className={cn('fill-chart-1', hover !== null && hover !== i && 'opacity-40')}
                 d={`M${x},${base} v${-(h - r)} q0,${-r} ${r},${-r} h${bar - 2 * r} q${r},0 ${r},${r} v${h - r} z`}
               />
               {i % labelEvery === 0 && (
-                <text className="tick" x={x + bar / 2} y={CH - 5} textAnchor="middle">
+                <text className={tick} x={x + bar / 2} y={CH - 5} textAnchor="middle">
                   {shortDay(d.day)}
                 </text>
               )}
               {/* The whole column is the hover target, not just the bar. */}
               <rect
-                className="hit"
+                className="fill-transparent"
                 x={LEFT + i * slot}
                 y={0}
                 width={slot}
@@ -272,8 +254,11 @@ function DailyChart({ days }: { days: { day: string; amount: number }[] }) {
         })}
       </svg>
       {shown && hover !== null && (
-        <div className="tip" style={{ left: `${((LEFT + (hover + 0.5) * slot) / CW) * 100}%` }}>
-          <b className="num">{usd(shown.amount)}</b>
+        <div
+          className="pointer-events-none absolute top-2 z-10 -translate-x-1/2 rounded border bg-popover px-3 py-2 text-xs-400 whitespace-nowrap text-muted-foreground shadow-sh1"
+          style={{ left: `${((LEFT + (hover + 0.5) * slot) / CW) * 100}%` }}
+        >
+          <span className="block font-mono text-s-600 text-foreground tabular-nums">{usd(shown.amount)}</span>
           {day(shown.day, { weekday: 'short', day: 'numeric', month: 'short' })}
         </div>
       )}

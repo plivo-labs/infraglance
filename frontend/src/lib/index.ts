@@ -1,4 +1,4 @@
-import type { Health, Resource, Snapshot } from './api'
+import type { Health, Resource, Snapshot } from '../api'
 
 export const HEALTH: Record<Health, { label: string; icon: string }> = {
   ok: { label: 'Healthy', icon: '✓' },

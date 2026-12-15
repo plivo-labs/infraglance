@@ -1,7 +1,6 @@
-import { useEffect } from 'react'
-
 import type { Resource, Snapshot } from './api'
-import { GroupName, HealthIcon, Icon, ICON, Status, TypeTag } from './components'
+import { Facts, GroupName, Kicker, Linked, Notice, Status, TextButton, TypeTag } from './components'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 import { label } from './lib'
 
 interface Props {
@@ -14,12 +13,6 @@ interface Props {
 
 /** Everything known about one resource, sliding in from the right. */
 export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: Props) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const byId = new Map(snapshot.resources.map((x) => [x.id, x]))
   const links = r
     ? snapshot.connections
@@ -35,50 +28,41 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
   const tags = r ? Object.entries(r.tags).sort(([a], [b]) => a.localeCompare(b)) : []
 
   return (
-    <>
-      <div className={`shade ${r ? 'on' : ''}`} onClick={onClose} />
-      <aside className={`drawer ${r ? 'on' : ''}`} aria-hidden={!r}>
+    <Sheet open={!!r} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-[480px] gap-0 sm:max-w-[480px]">
         {r && (
           <>
-            <div className="head">
-              <div>
-                <h3>{r.name}</h3>
-                <div className="chips">
+            <SheetHeader className="border-b px-6 py-5 pr-12">
+              <SheetTitle className="font-display break-words">{r.name}</SheetTitle>
+              <SheetDescription asChild>
+                <div className="flex items-center gap-2">
                   <TypeTag type={r.type} />
                   <Status health={r.health} />
                 </div>
-              </div>
-              <button className="iconbtn x" onClick={onClose} aria-label="Close">
-                <Icon d={ICON.close} />
-              </button>
-            </div>
-            <div className="body">
-              <dl className="kv">
-                <dt>Status</dt>
-                <dd>{r.status}</dd>
-                <dt className="cap">{snapshot.group_by_tag}</dt>
-                <dd>
-                  <GroupName group={r.group} />
-                </dd>
-                <dt>Account</dt>
-                <dd>{r.account}</dd>
-                <dt>Region</dt>
-                <dd>{r.region}</dd>
-              </dl>
+              </SheetDescription>
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              <Facts
+                rows={[
+                  ['Status', r.status],
+                  [snapshot.group_by_tag, <GroupName group={r.group} />],
+                  ['Account', r.account],
+                  ['Region', r.region],
+                ]}
+              />
 
               {r.issue && (
-                <div className={`alarm ${r.health === 'warn' ? 'warn' : ''}`}>
-                  <HealthIcon health={r.health} />
-                  <div>{r.issue}</div>
+                <div className="mt-4">
+                  <Notice health={r.health}>{r.issue}</Notice>
                 </div>
               )}
 
               {r.alarms.length > 0 && (
                 <>
-                  <div className="sec">Firing alarms ({r.alarms.length})</div>
-                  <ul className="plain">
+                  <Kicker>Firing alarms ({r.alarms.length})</Kicker>
+                  <ul className="space-y-1 text-s-400">
                     {r.alarms.map((a) => (
-                      <li key={a} className="wrap">
+                      <li key={a} className="break-words">
                         {a}
                       </li>
                     ))}
@@ -88,66 +72,52 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
 
               {details.length > 0 && (
                 <>
-                  <div className="sec">Details</div>
-                  <dl className="kv">
-                    {details.map(([k, v]) => (
-                      <Row key={k} name={label(k)} value={v} />
-                    ))}
-                  </dl>
+                  <Kicker>Details</Kicker>
+                  <Facts rows={details.map(([k, v]) => [label(k), v])} />
                 </>
               )}
 
               {links.length > 0 && (
                 <>
-                  <div className="sec">
+                  <Kicker
+                    action={
+                      <TextButton className="text-xs-500" onClick={() => onShowOnMap(r.id)}>
+                        View on map
+                      </TextButton>
+                    }
+                  >
                     Connections ({links.length})
-                    <button className="linkbtn" onClick={() => onShowOnMap(r.id)}>
-                      View on map
-                    </button>
+                  </Kicker>
+                  <div className="rounded border px-2">
+                    {links.map((c) => (
+                      <Linked
+                        key={`${c.source}>${c.target}`}
+                        resource={c.other!}
+                        out={c.out}
+                        label={c.label}
+                        inferred={c.inferred}
+                        onClick={() => onOpen(c.other!.id)}
+                      />
+                    ))}
                   </div>
-                  {links.map((c) => (
-                    <button className="conn" key={`${c.source}>${c.target}`} onClick={() => onOpen(c.other!.id)}>
-                      <span className="dir">{c.out ? '→' : '←'}</span>
-                      <HealthIcon health={c.other!.health} />
-                      <span>
-                        <span className="name">{c.other!.name}</span>
-                        <span className="sub">
-                          {c.label}
-                          {c.inferred ? ' · inferred' : ''}
-                        </span>
-                      </span>
-                      <TypeTag type={c.other!.type} />
-                    </button>
-                  ))}
                 </>
               )}
 
               {tags.length > 0 && (
                 <>
-                  <div className="sec">Tags ({tags.length})</div>
-                  <dl className="kv">
-                    {tags.map(([k, v]) => (
-                      <Row key={k} name={k} value={v} />
-                    ))}
-                  </dl>
+                  <Kicker>Tags ({tags.length})</Kicker>
+                  <Facts rows={tags} />
                 </>
               )}
 
-              <div className="sec">Identifier</div>
-              <div className="mono wrap">{r.id}</div>
+              <Kicker>Identifier</Kicker>
+              <div className="rounded border bg-code p-3 font-mono text-xs-400 break-all text-code-foreground">
+                {r.id}
+              </div>
             </div>
           </>
         )}
-      </aside>
-    </>
-  )
-}
-
-function Row({ name, value }: { name: string; value: string }) {
-  return (
-    <>
-      <dt>{name}</dt>
-      <dd className="wrap">{value}</dd>
-    </>
+      </SheetContent>
+    </Sheet>
   )
 }
