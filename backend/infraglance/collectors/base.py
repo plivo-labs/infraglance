@@ -4,6 +4,7 @@ import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import boto3
@@ -40,6 +41,8 @@ class Context:
         tags: dict[str, str],
         details: dict[str, str] | None = None,
         issue: str | None = None,
+        created_at: datetime | None = None,
+        updated_at: datetime | None = None,
     ) -> Resource:
         """A Resource with the account, region and group filled in."""
         return Resource(
@@ -54,6 +57,9 @@ class Context:
             issue=issue,
             tags=tags,
             details=details or {},
+            # AWS answers some services in the machine's own zone; one zone keeps every time comparable.
+            created_at=created_at and created_at.astimezone(UTC),
+            updated_at=updated_at and updated_at.astimezone(UTC),
         )
 
 

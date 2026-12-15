@@ -59,6 +59,10 @@ def collect(ctx: Context) -> Collected:
                     issue=_why(s) if running < desired else None,
                     tags=tag_dict(s.get("tags"), "key", "value"),
                     details={"cluster": cluster, "launch_type": s.get("launchType", "")},
+                    created_at=s.get("createdAt"),
+                    updated_at=max(
+                        (d["updatedAt"] for d in s.get("deployments", []) if d.get("updatedAt")), default=None
+                    ),
                 )
             )
     return out

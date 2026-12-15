@@ -32,6 +32,7 @@ def collect(ctx: Context) -> Collected:
                 status=f"{label} · {scheme}" if scheme else label,
                 tags=tags.get(arn, {}),
                 details={"scheme": scheme, "dns_name": b.get("DNSName", ""), "vpc": b.get("VpcId", "")},
+                created_at=b.get("CreatedTime"),
             )
         )
 

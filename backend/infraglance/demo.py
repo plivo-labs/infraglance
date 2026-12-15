@@ -205,8 +205,11 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
             issue=issue,
             alarms=["shop-db-cpu-high"] if id_ == "shop-db" else [],
             tags={group_by_tag: group} if group else {},
+            # Made-up ages, spread out so that sorting by date has something to show.
+            created_at=now - timedelta(days=30 + 41 * n, hours=5 * n),
+            updated_at=None if type_ in ("alb", "rds") else now - timedelta(days=3 * n, hours=7 * n + 1),
         )
-        for id_, type_, name, group, health, status, _, issue in _RESOURCES
+        for n, (id_, type_, name, group, health, status, _, issue) in enumerate(_RESOURCES)
     ]
     connections = [
         Connection(source=s, target=t, label=label, inferred=inferred) for s, t, label, inferred in _CONNECTIONS

@@ -97,3 +97,19 @@ export function ago(iso: string, now: number): string {
 
 /** "instance_type" -> "Instance type" */
 export const label = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')
+
+/** What a resource's updated_at records, by type. AWS keeps a different "last change" for each. */
+export const UPDATED: Record<string, string> = {
+  ecs: 'Last deployed',
+  ec2: 'Last started',
+  sqs: 'Settings changed',
+}
+
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+/** A date and a time in the reader's own time zone, apart so a table can set them on two lines. */
+export function when(iso: string): [day: string, time: string] {
+  const d = new Date(iso)
+  return [DAY.format(d), TIME.format(d)]
+}

@@ -14,6 +14,9 @@ export interface Resource {
   alarms: string[]
   tags: Record<string, string>
   details: Record<string, string>
+  created_at: string | null
+  /** The last change AWS keeps a time for; what that is differs by type (see UPDATED in lib). */
+  updated_at: string | null
 }
 
 export interface Connection {

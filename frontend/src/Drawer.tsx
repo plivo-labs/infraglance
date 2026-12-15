@@ -1,7 +1,7 @@
 import type { Resource, Snapshot } from './api'
 import { Facts, GroupName, Kicker, Linked, Notice, Status, TextButton, TypeTag } from './components'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
-import { label } from './lib'
+import { label, UPDATED, when } from './lib'
 
 interface Props {
   resource: Resource | null
@@ -27,6 +27,14 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
   const details = r ? Object.entries(r.details).filter(([, v]) => v !== '') : []
   const tags = r ? Object.entries(r.tags).sort(([a], [b]) => a.localeCompare(b)) : []
 
+  const date = (iso: string) => when(iso).join(', ')
+  const dates: [string, string][] = r
+    ? [
+        ...(r.created_at ? [['Created', date(r.created_at)] as [string, string]] : []),
+        ...(r.updated_at ? [[UPDATED[r.type] ?? 'Updated', date(r.updated_at)] as [string, string]] : []),
+      ]
+    : []
+
   return (
     <Sheet open={!!r} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-[480px] gap-0 sm:max-w-[480px]">
@@ -48,6 +56,7 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
                   [snapshot.group_by_tag, <GroupName group={r.group} />],
                   ['Account', r.account],
                   ['Region', r.region],
+                  ...dates,
                 ]}
               />
 

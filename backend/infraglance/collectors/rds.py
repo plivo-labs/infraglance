@@ -48,6 +48,7 @@ def collect(ctx: Context) -> Collected:
                     "publicly_accessible": str(db.get("PubliclyAccessible", False)).lower(),
                     "endpoint": db.get("Endpoint", {}).get("Address", ""),
                 },
+                created_at=db.get("InstanceCreateTime"),
             )
         )
     return out

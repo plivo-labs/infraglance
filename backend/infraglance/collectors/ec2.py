@@ -1,5 +1,7 @@
 """EC2 instances. Terminated instances are left out: AWS lists them for about an hour after they are gone."""
 
+from datetime import datetime
+
 from infraglance.collectors.base import Collected, Context, tag_dict
 from infraglance.models import Health
 
@@ -10,6 +12,17 @@ _HEALTH: dict[str, Health] = {
     "stopping": "off",
     "stopped": "off",
 }
+
+
+def _created(instance: dict) -> datetime | None:
+    """LaunchTime moves every time an instance is stopped and started. Its first network interface is attached
+    once, at creation, so that time is the instance's real age."""
+    attached = [
+        n["Attachment"]["AttachTime"]
+        for n in instance.get("NetworkInterfaces", [])
+        if n.get("Attachment", {}).get("DeviceIndex") == 0 and n["Attachment"].get("AttachTime")
+    ]
+    return min(attached) if attached else instance.get("LaunchTime")
 
 
 def collect(ctx: Context) -> Collected:
@@ -50,6 +63,8 @@ def collect(ctx: Context) -> Collected:
                     "public_ip": i.get("PublicIpAddress", ""),
                     "vpc": i.get("VpcId", ""),
                 },
+                created_at=_created(i),
+                updated_at=i.get("LaunchTime"),
             )
         )
     return out

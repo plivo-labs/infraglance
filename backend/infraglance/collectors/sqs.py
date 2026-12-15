@@ -1,6 +1,7 @@
 """SQS queues."""
 
 import json
+from datetime import UTC, datetime
 
 from infraglance.collectors.base import Collected, Context, parallel
 from infraglance.models import Connection
@@ -8,6 +9,10 @@ from infraglance.models import Connection
 
 def _dead_letter_target(attrs: dict[str, str]) -> str:
     return json.loads(attrs["RedrivePolicy"]).get("deadLetterTargetArn", "") if "RedrivePolicy" in attrs else ""
+
+
+def _time(seconds: str | None) -> datetime | None:
+    return datetime.fromtimestamp(float(seconds), UTC) if seconds else None
 
 
 def collect(ctx: Context) -> Collected:
@@ -48,6 +53,8 @@ def collect(ctx: Context) -> Collected:
                     "fifo": attrs.get("FifoQueue", "false"),
                     "dead_letter_queue": dead_letter,
                 },
+                created_at=_time(attrs.get("CreatedTimestamp")),
+                updated_at=_time(attrs.get("LastModifiedTimestamp")),
             )
         )
     return out

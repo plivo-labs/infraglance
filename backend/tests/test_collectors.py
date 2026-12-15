@@ -326,3 +326,48 @@ def test_the_group_tag_is_found_in_any_casing():
     assert group({"SERVICE": "orders"}) == "orders"
     assert group({"service": "old", "Service": "orders"}) == "orders", "the exact key wins"
     assert group({"Service": "", "team": "shop"}) is None
+
+
+# ---- when a resource was created and last changed
+
+
+def test_every_type_says_when_it_was_created(ctx):
+    vpc, subnets = network(ctx)
+    ctx.client("elbv2").create_load_balancer(Name="public", Subnets=subnets)
+    ctx.client("ec2").run_instances(ImageId="ami-12345678", InstanceType="t3.small", MinCount=1, MaxCount=1)
+    ecs_client = ctx.client("ecs")
+    ecs_client.register_task_definition(
+        family="app", containerDefinitions=[{"name": "app", "image": "x", "memory": 64}]
+    )
+    ecs_client.create_cluster(clusterName="main")
+    ecs_client.create_service(cluster="main", serviceName="api", taskDefinition="app", desiredCount=1)
+    ctx.client("rds").create_db_instance(
+        DBInstanceIdentifier="db",
+        DBInstanceClass="db.t3.micro",
+        Engine="postgres",
+        MasterUsername="admin",
+        MasterUserPassword="not-a-real-password",
+        AllocatedStorage=20,
+    )
+    ctx.client("sqs").create_queue(QueueName="q")
+
+    found = {r.type: r for r in collect.collect_once(CFG).resources}
+    assert set(found) == {"alb", "ec2", "ecs", "rds", "sqs"}
+    for type_, r in found.items():
+        if type_ == "ecs":  # the stand-in AWS used by these tests leaves createdAt off a service; AWS sends it
+            continue
+        assert r.created_at is not None and r.created_at.utcoffset().total_seconds() == 0, type_
+    # A last change only where AWS keeps a time for one.
+    assert {t for t, r in found.items() if r.updated_at} == {"ec2", "ecs", "sqs"}
+
+
+def test_an_instance_is_as_old_as_its_first_network_interface():
+    from datetime import UTC, datetime
+
+    made, restarted = datetime(2024, 3, 1, tzinfo=UTC), datetime(2026, 5, 1, tzinfo=UTC)
+    interfaces = [
+        {"Attachment": {"DeviceIndex": 1, "AttachTime": datetime(2025, 1, 1, tzinfo=UTC)}},
+        {"Attachment": {"DeviceIndex": 0, "AttachTime": made}},
+    ]
+    assert ec2._created({"LaunchTime": restarted, "NetworkInterfaces": interfaces}) == made
+    assert ec2._created({"LaunchTime": restarted}) == restarted
