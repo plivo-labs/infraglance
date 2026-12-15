@@ -103,10 +103,14 @@ def collect_cost(
     """The accounts' cost and the errors met getting it. Cost Explorer bills per request and its figures move
     about once a day, so the previous answer is reused until it is cost_refresh_hours old.
 
-    If any account fails, the previous answer is kept whole: a total over some of the accounts would mislead."""
+    If any account fails, the previous answer is kept whole: a total over some of the accounts would mislead.
+    An answer that covers other accounts than the ones reachable now (one could not be signed in to last time,
+    say) is read again at once, without waiting for it to age."""
     if not cfg.cost_refresh_hours or not sessions:
         return None, []
-    if previous and now - previous.collected_at < timedelta(hours=cfg.cost_refresh_hours):
+    several = len(cfg.accounts) > 1
+    fresh = previous and now - previous.collected_at < timedelta(hours=cfg.cost_refresh_hours)
+    if fresh and (not several or set(previous.by_account) == set(sessions)):
         return previous, []
 
     def run(item: tuple[str, tuple[boto3.Session, str]]) -> Cost | str:
@@ -119,7 +123,11 @@ def collect_cost(
 
     got = dict(zip(sessions, parallel(run, sessions.items()), strict=True))
     errors = [g for g in got.values() if isinstance(g, str)]
-    return (previous if errors else cost.merge({name: g for name, g in got.items() if isinstance(g, Cost)})), errors
+    if errors:
+        return previous, errors
+    return (cost.per_account if several else cost.merge)(
+        {name: g for name, g in got.items() if isinstance(g, Cost)}
+    ), []
 
 
 def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
