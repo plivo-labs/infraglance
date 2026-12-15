@@ -21,6 +21,10 @@ class Resource(BaseModel):
     alarms: list[str] = []  # names of the CloudWatch alarms firing for it
     tags: dict[str, str] = {}
     details: dict[str, str] = {}  # facts specific to the type: instance type, engine, cluster, ...
+    created_at: datetime | None = None  # when AWS says it was created
+    # The last change AWS keeps a time for, which differs by type: a service's last deployment, an instance's
+    # last start, a queue's last settings change. None where AWS keeps none.
+    updated_at: datetime | None = None
 
 
 class Connection(BaseModel):
