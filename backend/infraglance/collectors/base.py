@@ -48,7 +48,7 @@ class Context:
             name=name,
             account=self.account,
             region=self.region,
-            group=tags.get(self.group_by_tag) or None,
+            group=_tag(tags, self.group_by_tag),
             health=health,
             status=status,
             issue=issue,
@@ -99,3 +99,11 @@ def parallel[T, R](fn: Callable[[T], R], items: Iterable[T], workers: int = 8) -
     clients are safe to share between threads. The first exception is raised, as in a plain loop."""
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(fn, items))
+
+
+def _tag(tags: dict[str, str], key: str) -> str | None:
+    """The tag's value. AWS tag keys are case sensitive, and teams end up with service, Service and SERVICE on
+    different resources: the exact key wins, then the same key in any other casing."""
+    if tags.get(key):
+        return tags[key]
+    return next((value for name, value in tags.items() if name.lower() == key.lower() and value), None)

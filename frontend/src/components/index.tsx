@@ -270,8 +270,8 @@ export function Facts({ rows }: { rows: [name: ReactNode, value: ReactNode][] })
     <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,5fr)] gap-x-4 gap-y-2 text-s-400">
       {rows.map(([name, value], i) => (
         <div key={i} className="contents">
-          <dt className="text-muted-foreground">{name}</dt>
-          <dd className="min-w-0 break-words">{value}</dd>
+          <dt className="min-w-0 wrap-anywhere text-muted-foreground">{name}</dt>
+          <dd className="min-w-0 wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>
