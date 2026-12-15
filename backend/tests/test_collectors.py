@@ -312,3 +312,17 @@ def test_a_failing_linker_is_recorded_and_resources_are_kept(ctx, monkeypatch):
     snapshot = collect.collect_once(CFG)
     assert [r.name for r in snapshot.resources] == ["q"]
     assert snapshot.errors == [snapshot.errors[0]] and "load balancer links" in snapshot.errors[0]
+
+
+def test_the_group_tag_is_found_in_any_casing():
+    from infraglance.collectors.base import Context
+
+    ctx = Context("dev", "123456789012", REGION, "Service", None)
+
+    def group(tags):
+        return ctx.resource(id="i", type="ec2", name="n", health="ok", status="Running", tags=tags).group
+
+    assert group({"service": "orders"}) == "orders"
+    assert group({"SERVICE": "orders"}) == "orders"
+    assert group({"service": "old", "Service": "orders"}) == "orders", "the exact key wins"
+    assert group({"Service": "", "team": "shop"}) is None
