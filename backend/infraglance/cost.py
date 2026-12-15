@@ -98,6 +98,17 @@ def merge(by_account: dict[str, Cost]) -> Cost:
     costs = list(by_account.values())
     if len(costs) == 1:
         return costs[0]
+    return _total(by_account)
+
+
+def per_account(by_account: dict[str, Cost]) -> Cost:
+    """Like merge, but the figures stay filed under their account even when only one account answered.
+    For a dashboard set up to read several accounts, so that choosing one of them still finds its cost."""
+    return _total(by_account)
+
+
+def _total(by_account: dict[str, Cost]) -> Cost:
+    costs = list(by_account.values())
     days: dict[date, float] = defaultdict(float)
     for cost in costs:
         for d in cost.daily:

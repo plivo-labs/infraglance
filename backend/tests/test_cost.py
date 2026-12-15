@@ -130,3 +130,26 @@ def _a_cost(now: datetime) -> Cost:
         untagged_by_service=[],
         daily=[],
     )
+
+
+def test_one_reachable_account_of_several_still_has_its_own_cost(monkeypatch):
+    """An account that cannot be signed in to has no session. The cost of the others must stay filed by account,
+    and must be read again as soon as the missing account is back, not a day later."""
+    calls = []
+    monkeypatch.setattr(cost, "client", lambda session: session)
+    monkeypatch.setattr(
+        cost, "collect", lambda ce, tag, now: calls.append(ce) or _a_cost(now).model_copy(update={"month_to_date": ce})
+    )
+    cfg = config.Config(accounts=[config.Account(name=n, regions=["us-east-1"]) for n in ("dev", "prod")])
+
+    only_prod, errors = collect.collect_cost(cfg, {"prod": (5, "222222222222")}, None, NOW)
+    assert (only_prod.month_to_date, errors) == (5, [])
+    assert {name: c.month_to_date for name, c in only_prod.by_account.items()} == {"prod": 5}
+
+    both = {"dev": (1, "111111111111"), "prod": (5, "222222222222")}
+    total, _ = collect.collect_cost(cfg, both, only_prod, NOW.replace(hour=20))
+    assert {name: c.month_to_date for name, c in total.by_account.items()} == {"dev": 1, "prod": 5}
+
+    calls.clear()
+    assert collect.collect_cost(cfg, both, total, NOW.replace(hour=21))[0] is total
+    assert calls == [], "the same accounts, still fresh: no new request"
