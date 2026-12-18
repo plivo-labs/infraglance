@@ -248,3 +248,17 @@ def test_a_load_balancer_s_errors_are_a_share_of_its_requests_hour_by_hour(ctx):
     put(ctx, "AWS/ApplicationELB", {"LoadBalancer": "app/quiet/0123456789abcdef"}, "RequestCount", {1: 3})
     metrics.collect(ctx, [quiet], Facts(), NOW)
     assert [m.key for m in quiet.metrics] == ["requests"]  # never busy enough for an error rate
+
+
+def test_services_and_instances_are_found_by_their_own_names(ctx):
+    put(ctx, "AWS/ECS", {"ClusterName": "main", "ServiceName": "api"}, "MemoryUtilization", {1: 140})
+    put(ctx, "AWS/ECS", {"ClusterName": "other", "ServiceName": "api"}, "MemoryUtilization", {1: 20})
+    put(ctx, "AWS/EC2", {"InstanceId": "i-0abc"}, "NetworkIn", {1: 50 * 2**20})
+    api, node = of("ecs", "api", cluster="main"), of("ec2", "node", instance_id="i-0abc")
+    metrics.collect(ctx, [api, node], Facts(), NOW)
+    for resource in (api, node):
+        metrics.judge(resource, metrics.DEFAULT_LIMITS)
+
+    assert [(m.key, m.worst) for m in api.metrics] == [("memory", 140)]  # of what it reserved: may pass 100
+    assert [(m.key, m.worst) for m in node.metrics] == [("network_in", 10 * 2**20)]  # per minute
+    assert (api.health, node.health) == ("ok", "ok")  # shown, not judged
