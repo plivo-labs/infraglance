@@ -2,6 +2,7 @@ import type { Resource, Snapshot } from './api'
 import { Facts, GroupName, Kicker, Linked, Notice, Status, TextButton, TypeTag } from './components'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 import { label, UPDATED, when } from './lib'
+import { Metrics } from './Metrics'
 
 interface Props {
   resource: Resource | null
@@ -76,6 +77,13 @@ export function Drawer({ resource: r, snapshot, onOpen, onClose, onShowOnMap }: 
                       </li>
                     ))}
                   </ul>
+                </>
+              )}
+
+              {r.metrics.length > 0 && (
+                <>
+                  <Kicker>Last 24 hours</Kicker>
+                  <Metrics metrics={r.metrics} until={snapshot.collected_at} />
                 </>
               )}
 
