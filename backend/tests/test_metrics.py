@@ -224,3 +224,27 @@ def test_a_snapshot_does_not_judge_the_age_of_dead_letters(ctx):
         "Oldest message peaked at 1 day in the last 24 hours",
     )
     assert (by_name["jobs-dlq"].health, by_name["jobs-dlq"].metrics[0].limit) == ("ok", None)
+
+
+def test_a_load_balancer_s_errors_are_a_share_of_its_requests_hour_by_hour(ctx):
+    arn = f"arn:aws:elasticloadbalancing:{REGION}:123456789012:loadbalancer/app/web/0123456789abcdef"
+    lb = {"LoadBalancer": "app/web/0123456789abcdef"}
+    # 20 hours ago: busy and failing. 10 hours ago: too quiet to judge. 2 hours ago: busy and fine.
+    put(ctx, "AWS/ApplicationELB", lb, "RequestCount", {20.5: 600, 20.2: 400, 10.5: 9, 2.5: 5000})
+    put(ctx, "AWS/ApplicationELB", lb, "HTTPCode_Target_5XX_Count", {20.5: 20, 10.5: 9})
+    put(ctx, "AWS/ApplicationELB", lb, "HTTPCode_ELB_5XX_Count", {20.5: 10, 2.5: 5})
+    web = of("alb", "web", arn)
+    metrics.collect(ctx, [web], Facts(), NOW)
+    metrics.judge(web, metrics.DEFAULT_LIMITS)
+
+    got = {m.key: m for m in web.metrics}
+    assert (got["requests"].latest, got["requests"].worst) == (1000, 1000)  # 5000 in five minutes
+    errors = got["errors"]
+    assert (errors.unit, errors.points[3], errors.points[13], errors.points[21]) == ("percent", 3, None, 0.1)
+    assert (errors.latest, errors.worst, errors.limit, errors.breached) == (0.1, 3, 1, True)
+    assert web.issue == "5xx errors peaked at 3% in the last 24 hours"
+
+    quiet = of("alb", "quiet", arn.replace("web", "quiet"))
+    put(ctx, "AWS/ApplicationELB", {"LoadBalancer": "app/quiet/0123456789abcdef"}, "RequestCount", {1: 3})
+    metrics.collect(ctx, [quiet], Facts(), NOW)
+    assert [m.key for m in quiet.metrics] == ["requests"]  # never busy enough for an error rate
