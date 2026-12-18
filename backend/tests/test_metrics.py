@@ -157,3 +157,70 @@ def test_failing_metrics_are_recorded_and_resources_are_kept(ctx, monkeypatch):
     snapshot = collect.collect_once(CFG)
     assert [r.name for r in snapshot.resources] == ["q"]
     assert len(snapshot.errors) == 1 and f"dev {REGION} metrics: " in snapshot.errors[0]
+
+
+def put(ctx, namespace, dimensions, metric, readings):
+    """readings: {hours before NOW: value}"""
+    ctx.client("cloudwatch").put_metric_data(
+        Namespace=namespace,
+        MetricData=[
+            {
+                "MetricName": metric,
+                "Dimensions": [{"Name": k, "Value": v} for k, v in dimensions.items()],
+                "Timestamp": NOW - timedelta(hours=hours),
+                "Value": value,
+            }
+            for hours, value in readings.items()
+        ],
+    )
+
+
+def of(type, name, id=None, **details):
+    return Resource(
+        id=id or name, type=type, name=name, account="dev", region=REGION, health="ok", status="", details=details
+    )
+
+
+def test_a_queue_with_an_old_message_is_degraded_unless_it_is_a_dead_letter_queue(ctx):
+    for name in ("jobs", "jobs-dlq"):
+        put(ctx, "AWS/SQS", {"QueueName": name}, "ApproximateAgeOfOldestMessage", {3: 5400, 1: 40})
+        put(ctx, "AWS/SQS", {"QueueName": name}, "ApproximateNumberOfMessagesVisible", {3: 250, 1: 2})
+    jobs, dlq = of("sqs", "jobs"), of("sqs", "jobs-dlq")
+    metrics.collect(ctx, [jobs, dlq], Facts(), NOW)
+    for queue in (jobs, dlq):
+        metrics.judge(queue, metrics.DEFAULT_LIMITS, {("jobs-dlq", "oldest_message")})
+
+    got = {m.key: m for m in jobs.metrics}
+    assert (got["waiting"].latest, got["waiting"].worst) == (2, 250)
+    assert (got["oldest_message"].worst, got["oldest_message"].breached) == (5400, True)
+    assert (jobs.health, jobs.issue) == ("warn", "Oldest message peaked at 1.5 hours in the last 24 hours")
+    # What lands in a dead-letter queue waits there for a person: its age is shown and not judged.
+    assert ([m.breached for m in dlq.metrics], dlq.health) == ([False, False], "ok")
+
+
+def test_a_snapshot_does_not_judge_the_age_of_dead_letters(ctx):
+    client = ctx.client("sqs")
+    dlq = client.create_queue(QueueName="jobs-dlq")["QueueUrl"]
+    arn = client.get_queue_attributes(QueueUrl=dlq, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
+    policy = f'{{"deadLetterTargetArn": "{arn}", "maxReceiveCount": "3"}}'
+    client.create_queue(QueueName="jobs", Attributes={"RedrivePolicy": policy})
+    at = datetime.now(UTC) - timedelta(hours=1)
+    for name in ("jobs", "jobs-dlq"):
+        ctx.client("cloudwatch").put_metric_data(
+            Namespace="AWS/SQS",
+            MetricData=[
+                {
+                    "MetricName": "ApproximateAgeOfOldestMessage",
+                    "Dimensions": [{"Name": "QueueName", "Value": name}],
+                    "Timestamp": at,
+                    "Value": 90000,
+                }
+            ],
+        )
+
+    by_name = {r.name: r for r in collect.collect_once(CFG).resources}
+    assert (by_name["jobs"].health, by_name["jobs"].issue) == (
+        "warn",
+        "Oldest message peaked at 1 day in the last 24 hours",
+    )
+    assert (by_name["jobs-dlq"].health, by_name["jobs-dlq"].metrics[0].limit) == ("ok", None)
