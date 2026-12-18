@@ -37,6 +37,8 @@ def collect(ctx: Context) -> Collected:
             out.connections.append(Connection(source=arn, target=dead_letter, label="failed messages go to"))
         # Anything in a dead-letter queue is a message some consumer gave up on.
         failed = arn in dead_letter_queues and waiting > 0
+        if arn in dead_letter_queues:  # what lands here stays until someone looks: its age is not a stuck consumer
+            out.facts.not_judged.add((arn, "oldest_message"))
         out.facts.alarm_targets["QueueName", name] = arn
         out.resources.append(
             ctx.resource(

@@ -112,10 +112,10 @@ def test_limits_can_be_moved_or_switched_off_in_the_config(ctx):
         config.Config(thresholds={"rds.cpus": 90})
 
 
-def test_a_stopped_resource_is_not_degraded_by_its_metrics(ctx):
+def test_a_stopped_resource_is_not_asked_about(ctx):
     db = database(health="off")
     record(ctx, "shop", "CPUUtilization", {20: 99})
-    assert measured(ctx, db)["cpu"].breached is True
+    assert measured(ctx, db) == {}
     assert (db.health, db.issue) == ("off", None)
 
 
@@ -157,3 +157,130 @@ def test_failing_metrics_are_recorded_and_resources_are_kept(ctx, monkeypatch):
     snapshot = collect.collect_once(CFG)
     assert [r.name for r in snapshot.resources] == ["q"]
     assert len(snapshot.errors) == 1 and f"dev {REGION} metrics: " in snapshot.errors[0]
+
+
+def put(ctx, namespace, dimensions, metric, readings):
+    """readings: {hours before NOW: value}"""
+    ctx.client("cloudwatch").put_metric_data(
+        Namespace=namespace,
+        MetricData=[
+            {
+                "MetricName": metric,
+                "Dimensions": [{"Name": k, "Value": v} for k, v in dimensions.items()],
+                "Timestamp": NOW - timedelta(hours=hours),
+                "Value": value,
+            }
+            for hours, value in readings.items()
+        ],
+    )
+
+
+def of(type, name, id=None, **details):
+    return Resource(
+        id=id or name, type=type, name=name, account="dev", region=REGION, health="ok", status="", details=details
+    )
+
+
+def test_a_queue_with_an_old_message_is_degraded_unless_it_is_a_dead_letter_queue(ctx):
+    for name in ("jobs", "jobs-dlq"):
+        put(ctx, "AWS/SQS", {"QueueName": name}, "ApproximateAgeOfOldestMessage", {3: 5400, 1: 40})
+        put(ctx, "AWS/SQS", {"QueueName": name}, "ApproximateNumberOfMessagesVisible", {3: 250, 1: 2})
+    jobs, dlq = of("sqs", "jobs"), of("sqs", "jobs-dlq")
+    metrics.collect(ctx, [jobs, dlq], Facts(), NOW)
+    for queue in (jobs, dlq):
+        metrics.judge(queue, metrics.DEFAULT_LIMITS, {("jobs-dlq", "oldest_message")})
+
+    got = {m.key: m for m in jobs.metrics}
+    assert (got["waiting"].latest, got["waiting"].worst) == (2, 250)
+    assert (got["oldest_message"].worst, got["oldest_message"].breached) == (5400, True)
+    assert (jobs.health, jobs.issue) == ("warn", "Oldest message peaked at 1.5 hours in the last 24 hours")
+    # What lands in a dead-letter queue waits there for a person: its age is shown and not judged.
+    assert ([m.breached for m in dlq.metrics], dlq.health) == ([False, False], "ok")
+
+
+def test_a_snapshot_does_not_judge_the_age_of_dead_letters(ctx):
+    client = ctx.client("sqs")
+    dlq = client.create_queue(QueueName="jobs-dlq")["QueueUrl"]
+    arn = client.get_queue_attributes(QueueUrl=dlq, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
+    policy = f'{{"deadLetterTargetArn": "{arn}", "maxReceiveCount": "3"}}'
+    client.create_queue(QueueName="jobs", Attributes={"RedrivePolicy": policy})
+    at = datetime.now(UTC) - timedelta(hours=1)
+    for name in ("jobs", "jobs-dlq"):
+        ctx.client("cloudwatch").put_metric_data(
+            Namespace="AWS/SQS",
+            MetricData=[
+                {
+                    "MetricName": "ApproximateAgeOfOldestMessage",
+                    "Dimensions": [{"Name": "QueueName", "Value": name}],
+                    "Timestamp": at,
+                    "Value": 90000,
+                }
+            ],
+        )
+
+    by_name = {r.name: r for r in collect.collect_once(CFG).resources}
+    assert (by_name["jobs"].health, by_name["jobs"].issue) == (
+        "warn",
+        "Oldest message peaked at 1 day in the last 24 hours",
+    )
+    assert (by_name["jobs-dlq"].health, by_name["jobs-dlq"].metrics[0].limit) == ("ok", None)
+
+
+def test_a_load_balancer_s_errors_are_a_share_of_its_requests_hour_by_hour(ctx):
+    arn = f"arn:aws:elasticloadbalancing:{REGION}:123456789012:loadbalancer/app/web/0123456789abcdef"
+    lb = {"LoadBalancer": "app/web/0123456789abcdef"}
+    # 20 hours ago: busy and failing. 10 hours ago: too quiet to judge. 2 hours ago: busy and fine.
+    put(ctx, "AWS/ApplicationELB", lb, "RequestCount", {20.5: 600, 20.2: 400, 10.5: 9, 2.5: 5000})
+    put(ctx, "AWS/ApplicationELB", lb, "HTTPCode_Target_5XX_Count", {20.5: 20, 10.5: 9})
+    put(ctx, "AWS/ApplicationELB", lb, "HTTPCode_ELB_5XX_Count", {20.5: 10, 2.5: 5})
+    web = of("alb", "web", arn)
+    metrics.collect(ctx, [web], Facts(), NOW)
+    metrics.judge(web, metrics.DEFAULT_LIMITS)
+
+    got = {m.key: m for m in web.metrics}
+    assert (got["requests"].latest, got["requests"].worst) == (1000, 1000)  # 5000 in five minutes
+    errors = got["errors"]
+    assert (errors.unit, errors.points[3], errors.points[13], errors.points[21]) == ("percent", 3, None, 0.1)
+    assert (errors.latest, errors.worst, errors.limit, errors.breached) == (0.1, 3, 1, True)
+    assert web.issue == "5xx errors peaked at 3% in the last 24 hours"
+
+    quiet = of("alb", "quiet", arn.replace("web", "quiet"))
+    put(ctx, "AWS/ApplicationELB", {"LoadBalancer": "app/quiet/0123456789abcdef"}, "RequestCount", {1: 3})
+    metrics.collect(ctx, [quiet], Facts(), NOW)
+    assert [m.key for m in quiet.metrics] == ["requests"]  # never busy enough for an error rate
+
+
+def test_services_and_instances_are_found_by_their_own_names(ctx):
+    put(ctx, "AWS/ECS", {"ClusterName": "main", "ServiceName": "api"}, "MemoryUtilization", {1: 140})
+    put(ctx, "AWS/ECS", {"ClusterName": "other", "ServiceName": "api"}, "MemoryUtilization", {1: 20})
+    put(ctx, "AWS/EC2", {"InstanceId": "i-0abc"}, "NetworkIn", {1: 50 * 2**20})
+    api, node = of("ecs", "api", cluster="main"), of("ec2", "node", instance_id="i-0abc")
+    metrics.collect(ctx, [api, node], Facts(), NOW)
+    for resource in (api, node):
+        metrics.judge(resource, metrics.DEFAULT_LIMITS)
+
+    assert [(m.key, m.worst) for m in api.metrics] == [("memory", 140)]  # of what it reserved: may pass 100
+    assert [(m.key, m.worst) for m in node.metrics] == [("network_in", 10 * 2**20)]  # per minute
+    assert (api.health, node.health) == ("ok", "ok")  # shown, not judged
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "said"),
+    [
+        (85.4, "percent", "85%"),
+        (0.26, "percent", "0.3%"),
+        (0, "percent", "0%"),
+        (0.042, "seconds", "42 ms"),
+        (45, "seconds", "45 s"),
+        (5400, "seconds", "1.5 hours"),
+        (3600, "seconds", "1 hour"),
+        (172800, "seconds", "2 days"),
+        (300 * 2**10, "bytes", "300 KB"),
+        (0.6 * GB, "bytes", "614 MB"),
+        (2.5 * GB, "bytes", "2.5 GB"),
+        (200 * GB, "bytes", "200 GB"),
+        (1234567, "count", "1,234,567"),
+    ],
+)
+def test_values_are_said_in_the_unit_a_person_would_use(value, unit, said):
+    assert metrics.show(value, unit) == said

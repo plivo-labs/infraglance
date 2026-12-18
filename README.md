@@ -37,8 +37,8 @@ Where mounting a file is awkward, such as a container service, put the same YAML
 | `group_by_tag` | `service` | Resources are grouped, and cost is reported, by the value of this tag. |
 | `cost_refresh_hours` | `24` | How often cost is read from AWS Cost Explorer, which bills $0.01 per request (four per account per refresh). `0` switches cost off. |
 | `access` | `true` | Read IAM logins (users, keys, roles others may assume) and security group rules open to the internet. |
-| `metrics` | `true` | Read each database's CPU, connections, free memory and free storage for the last 24 hours from CloudWatch, which bills $0.01 per 1,000 metrics read. |
-| `thresholds` | | Limits past which a resource counts as degraded, replacing the built-in ones: `rds.cpu` (80, percent), `rds.free_memory` (1 GB, in bytes), `rds.free_storage` (10, percent of the disk). `null` shows the number without judging it. |
+| `metrics` | `true` | Read how busy each resource has been over the last 24 hours from CloudWatch, which bills $0.01 per 1,000 metrics read (two to five per resource on every refresh; stopped resources are left out). |
+| `thresholds` | | Limits past which a resource counts as degraded, replacing the built-in ones: `rds.cpu` (80, percent), `rds.free_memory` (1 GB, in bytes), `rds.free_storage` (10, percent of the disk), `sqs.oldest_message` (3600, seconds), `alb.errors` (1, percent of requests). Any other metric can be given one, such as `ecs.memory`. `null` shows the number without judging it. |
 | `accounts` | | The accounts and regions to read. `role_arn` is optional: without it the process's own credentials are used. |
 
 The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every

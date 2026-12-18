@@ -68,7 +68,7 @@ def collect_region(
         try:
             metrics.collect(ctx, resources, facts)
             for resource in resources:
-                metrics.judge(resource, limits)
+                metrics.judge(resource, limits, facts.not_judged)
         except (BotoCoreError, ClientError) as e:
             log.exception("metrics failed in %s %s", ctx.account, ctx.region)
             errors.append(f"{ctx.account} {ctx.region} metrics: {e}")

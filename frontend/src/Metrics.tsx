@@ -29,24 +29,19 @@ function Row({ metric: m, until }: { metric: Metric; until: string }) {
 
   const worst = `${m.low_is_bad ? 'Lowest' : 'Peak'} ${measure(m.worst, m.unit)}`
   const of = m.capacity ? ` of ${measure(m.capacity, m.unit)}` : ''
-  const limit = m.limit !== null ? ` · limit ${measure(m.limit, m.unit)}` : ''
+  const limit = m.limit === null ? '' : `${m.breached ? ', past its limit of' : ' · limit'} ${measure(m.limit, m.unit)}`
 
   return (
     <div className="flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 text-s-500 whitespace-nowrap">
-          {m.label}
-          {m.breached && (
-            <span className="flex items-center gap-1.5 text-xs-500 text-status-warning">
-              <StatusDot health="warn" className="size-1.5" />
-              Past its limit
-            </span>
-          )}
-        </div>
-        <div className="text-xs-400 text-muted-foreground">
-          {worst}
-          {of}
-          {limit}
+        <div className="truncate text-s-500">{m.label}</div>
+        <div className="flex items-baseline gap-1.5 text-xs-400 text-muted-foreground">
+          {m.breached && <StatusDot health="warn" className="size-1.5 -translate-y-px" />}
+          <span>
+            {worst}
+            {of}
+            {limit}
+          </span>
         </div>
       </div>
       <Spark metric={m} hover={hover} onHover={setHover} />
@@ -71,11 +66,11 @@ interface SparkProps {
 /** The day as a line, one point per hour, with the limit as a dashed rule. Point at it to read an hour. */
 function Spark({ metric: m, hover, onHover }: SparkProps) {
   const known = m.points.filter((p): p is number => p !== null)
-  // A share always runs to 100 and a part to its whole; anything else to its own highest reading.
+  // A part runs to its whole and a busy share to 100. Anything else, a small share included (an error rate of
+  // 2% would be a flat line under 100), runs to its own highest reading.
+  const high = Math.max(...known, m.limit ?? 0)
   const top =
-    m.unit === 'percent'
-      ? Math.max(100, ...known)
-      : (m.capacity ?? Math.max(...known, m.limit ?? 0, Number.MIN_VALUE) * 1.1)
+    m.capacity ?? (m.unit === 'percent' && high > 50 ? Math.max(100, high) : Math.max(high, Number.MIN_VALUE) * 1.1)
   const step = W / (m.points.length - 1)
   const x = (i: number) => i * step
   const y = (v: number) => PAD + (1 - v / top) * (H - 2 * PAD)
