@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from infraglance import metrics as measured
 
 
 class Account(BaseModel):
@@ -25,9 +27,18 @@ class Config(BaseModel):
     poll_interval_minutes: int = Field(15, ge=1)
     cost_refresh_hours: int = Field(24, ge=0)  # 0 = never ask Cost Explorer
     access: bool = True  # read IAM logins and security group rules open to the internet
+    metrics: bool = True  # read how busy each resource has been from CloudWatch
+    # Limits past which a resource counts as degraded, over the built-in ones: {"rds.cpu": 90}. null = never judge.
+    thresholds: dict[str, float | None] = {}
     group_by_tag: str = "service"
     data_dir: Path = Field(default_factory=lambda: Path(os.environ.get("INFRAGLANCE_DATA_DIR", "data")))
     accounts: list[Account] = []
+
+    @field_validator("thresholds")
+    @classmethod
+    def _known(cls, value: dict[str, float | None]) -> dict[str, float | None]:
+        measured.limits(value)  # raises on a name that is no metric's
+        return value
 
 
 def load(path: str | os.PathLike[str] | None = None) -> Config:
