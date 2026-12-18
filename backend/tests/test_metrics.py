@@ -1,0 +1,151 @@
+"""Metrics against moto's in-memory CloudWatch."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from botocore.exceptions import ClientError
+
+from infraglance import collect, config, metrics
+from infraglance.collectors import Facts
+from infraglance.models import Resource
+
+REGION = "us-east-1"
+CFG = config.Config(group_by_tag="Service", accounts=[config.Account(name="dev", regions=[REGION])])
+NOW = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
+GB = 2**30
+
+
+def database(name="shop", health="ok"):
+    return Resource(id=name, type="rds", name=name, account="dev", region=REGION, health=health, status="Available")
+
+
+def record(ctx, database, metric, readings):
+    """readings: {hours before NOW: value}"""
+    ctx.client("cloudwatch").put_metric_data(
+        Namespace="AWS/RDS",
+        MetricData=[
+            {
+                "MetricName": metric,
+                "Dimensions": [{"Name": "DBInstanceIdentifier", "Value": database}],
+                "Timestamp": NOW - timedelta(hours=hours),
+                "Value": value,
+            }
+            for hours, value in readings.items()
+        ],
+    )
+
+
+def measured(ctx, resource, facts=None, limits=None):
+    metrics.collect(ctx, [resource], facts or Facts(), NOW)
+    metrics.judge(resource, metrics.limits(limits or {}))
+    return {m.key: m for m in resource.metrics}
+
+
+def test_a_metric_carries_its_latest_its_worst_and_one_point_per_hour(ctx):
+    db = database()
+    record(ctx, "shop", "CPUUtilization", {23.5: 20, 2.5: 64, 2.2: 40, 0.5: 31})
+    record(ctx, "other", "CPUUtilization", {1: 99})  # another database's readings are not this one's
+
+    cpu = measured(ctx, db)["cpu"]
+    assert (cpu.label, cpu.unit, cpu.latest, cpu.worst) == ("CPU", "percent", 31, 64)
+    assert len(cpu.points) == metrics.HOURS
+    assert (cpu.points[0], cpu.points[21], cpu.points[23]) == (20, 64, 31)  # an hour shows its worst reading
+    assert cpu.points.count(None) == metrics.HOURS - 3
+    assert (cpu.limit, cpu.breached, db.health, db.issue) == (80, False, "ok", None)
+
+
+def test_metrics_without_readings_are_left_out(ctx):
+    db = database()
+    record(ctx, "shop", "DatabaseConnections", {1: 40})
+    assert list(measured(ctx, db)) == ["connections"]  # no replica lag on a primary, say
+    assert measured(ctx, database("never-measured")) == {}
+
+
+def test_going_past_a_limit_degrades_the_resource_and_says_why(ctx):
+    db = database()
+    record(ctx, "shop", "CPUUtilization", {9: 85.4, 1: 30})
+    record(ctx, "shop", "FreeableMemory", {5: 0.6 * GB, 1: 3 * GB})
+    record(ctx, "shop", "DatabaseConnections", {1: 444})
+
+    got = measured(ctx, db)
+    assert (got["cpu"].breached, got["free_memory"].breached, got["connections"].breached) == (True, True, False)
+    assert (got["free_memory"].low_is_bad, got["free_memory"].worst, got["free_memory"].latest) == (
+        True,
+        0.6 * GB,
+        3 * GB,
+    )
+    assert got["connections"].limit is None  # shown, never judged
+    assert db.health == "warn"
+    assert db.issue == "CPU peaked at 85% in the last 24 hours · Free memory dropped to 614 MB in the last 24 hours"
+
+
+def test_free_storage_is_judged_as_a_share_of_the_disk(ctx):
+    roomy, tight, unsized = database("roomy"), database("tight"), database("unsized")
+    for name, free in (("roomy", 30 * GB), ("tight", 8 * GB), ("unsized", 1 * GB)):
+        record(ctx, name, "FreeStorageSpace", {1: free})
+    facts = Facts(capacity={("roomy", "free_storage"): 100 * GB, ("tight", "free_storage"): 100 * GB})
+
+    assert measured(ctx, roomy, facts)["free_storage"].breached is False
+    storage = measured(ctx, tight, facts)["free_storage"]
+    assert (storage.capacity, storage.limit, storage.breached) == (100 * GB, 10 * GB, True)
+    assert tight.issue == "Free storage dropped to 8 GB (8% of 100 GB) in the last 24 hours"
+    # With no disk size known there is nothing to take a share of: shown, not judged.
+    assert (measured(ctx, unsized)["free_storage"].limit, unsized.health) == (None, "ok")
+
+
+def test_limits_can_be_moved_or_switched_off_in_the_config(ctx):
+    record(ctx, "shop", "CPUUtilization", {1: 85})
+    assert measured(ctx, database(), limits={"rds.cpu": 90})["cpu"].breached is False
+    assert measured(ctx, database(), limits={"rds.cpu": 50})["cpu"].limit == 50
+    off = database()
+    assert (measured(ctx, off, limits={"rds.cpu": None})["cpu"].limit, off.health) == (None, "ok")
+
+    with pytest.raises(ValueError, match="unknown thresholds: rds.cpus"):
+        config.Config(thresholds={"rds.cpus": 90})
+
+
+def test_a_stopped_resource_is_not_degraded_by_its_metrics(ctx):
+    db = database(health="off")
+    record(ctx, "shop", "CPUUtilization", {20: 99})
+    assert measured(ctx, db)["cpu"].breached is True
+    assert (db.health, db.issue) == ("off", None)
+
+
+def test_a_snapshot_carries_each_database_s_metrics(ctx):
+    ctx.client("rds").create_db_instance(
+        DBInstanceIdentifier="shop", DBInstanceClass="db.t3.micro", Engine="postgres", AllocatedStorage=20
+    )
+    ctx.client("sqs").create_queue(QueueName="jobs")
+    at = datetime.now(UTC) - timedelta(hours=1)
+    ctx.client("cloudwatch").put_metric_data(
+        Namespace="AWS/RDS",
+        MetricData=[
+            {
+                "MetricName": name,
+                "Dimensions": [{"Name": "DBInstanceIdentifier", "Value": "shop"}],
+                "Timestamp": at,
+                "Value": value,
+            }
+            for name, value in (("CPUUtilization", 91), ("FreeStorageSpace", 15 * GB))
+        ],
+    )
+
+    by_name = {r.name: r for r in collect.collect_once(CFG).resources}
+    shop = {m.key: m for m in by_name["shop"].metrics}
+    assert (shop["cpu"].worst, shop["free_storage"].capacity, shop["free_storage"].breached) == (91, 20 * GB, False)
+    assert (by_name["shop"].health, by_name["shop"].issue) == ("warn", "CPU peaked at 91% in the last 24 hours")
+    assert by_name["jobs"].metrics == []
+
+    quiet = collect.collect_once(CFG.model_copy(update={"metrics": False}))
+    assert all(r.metrics == [] and r.health == "ok" for r in quiet.resources)
+
+
+def test_failing_metrics_are_recorded_and_resources_are_kept(ctx, monkeypatch):
+    def denied(*_):
+        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "no"}}, "GetMetricData")
+
+    ctx.client("sqs").create_queue(QueueName="q")
+    monkeypatch.setattr(metrics, "collect", denied)
+    snapshot = collect.collect_once(CFG)
+    assert [r.name for r in snapshot.resources] == ["q"]
+    assert len(snapshot.errors) == 1 and f"dev {REGION} metrics: " in snapshot.errors[0]
