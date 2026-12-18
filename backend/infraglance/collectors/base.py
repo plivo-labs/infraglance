@@ -77,6 +77,8 @@ class Facts:
     databases: dict[str, tuple[list[str], int]] = field(default_factory=dict)  # resource id -> (its groups, port)
     # (dimension, value) of a CloudWatch metric -> the resource it describes, e.g. ("QueueName", "jobs")
     alarm_targets: dict[tuple[str, str], str] = field(default_factory=dict)
+    # (resource id, metric key) -> what that metric is a part of, in its unit: a database's disk size in bytes
+    capacity: dict[tuple[str, str], float] = field(default_factory=dict)
 
     def merge(self, other: "Facts") -> None:
         for name in self.__dataclass_fields__:
