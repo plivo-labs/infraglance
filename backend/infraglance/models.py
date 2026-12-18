@@ -6,6 +6,22 @@ from typing import Literal
 from pydantic import BaseModel
 
 Health = Literal["ok", "warn", "bad", "off"]  # healthy, degraded, down, stopped
+Unit = Literal["percent", "count", "bytes", "seconds"]
+
+
+class Metric(BaseModel):
+    """One number CloudWatch keeps about a resource, over the last 24 hours."""
+
+    key: str  # "cpu", "free_memory", ...
+    label: str
+    unit: Unit
+    low_is_bad: bool = False  # True where running out is the worry: free memory, free storage
+    latest: float
+    worst: float  # the highest reading of the day, or the lowest where low_is_bad
+    points: list[float | None]  # one per hour, oldest first, each the worst of its hour; None = no reading
+    capacity: float | None = None  # what the number is a part of, in the same unit: free storage's disk size
+    limit: float | None = None  # past this the resource counts as degraded; None = not judged
+    breached: bool = False  # `worst` went past `limit`
 
 
 class Resource(BaseModel):
@@ -21,6 +37,7 @@ class Resource(BaseModel):
     alarms: list[str] = []  # names of the CloudWatch alarms firing for it
     tags: dict[str, str] = {}
     details: dict[str, str] = {}  # facts specific to the type: instance type, engine, cluster, ...
+    metrics: list[Metric] = []  # how busy it has been; empty for types that are not measured
     created_at: datetime | None = None  # when AWS says it was created
     # The last change AWS keeps a time for, which differs by type: a service's last deployment, an instance's
     # last start, a queue's last settings change. None where AWS keeps none.
