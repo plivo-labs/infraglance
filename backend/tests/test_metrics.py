@@ -54,6 +54,14 @@ def test_a_metric_carries_its_latest_its_worst_and_one_point_per_hour(ctx):
     assert (cpu.limit, cpu.breached, db.health, db.issue) == (80, False, "ok", None)
 
 
+def test_cpu_is_the_busiest_minute_not_the_average(ctx):
+    db = database()
+    record(ctx, "shop", "CPUUtilization", {3.02: 20, 3.01: 90})  # two readings inside the same five minutes
+
+    cpu = measured(ctx, db)["cpu"]
+    assert (cpu.worst, cpu.breached) == (90, True)
+
+
 def test_metrics_without_readings_are_left_out(ctx):
     db = database()
     record(ctx, "shop", "DatabaseConnections", {1: 40})
