@@ -16,6 +16,17 @@ cost_refresh_hours: 24
 # assume) and which security group rules are open to the internet. Needs read access to IAM.
 access: true
 
+# Read how busy each resource has been over the last 24 hours from CloudWatch (a database's CPU, connections,
+# free memory and free storage), and count a resource as degraded when a number goes past its limit.
+# Needs the cloudwatch:GetMetricData permission, which bills $0.01 per 1,000 metrics read.
+metrics: true
+
+# Limits to use instead of the built-in ones. null = show the number but never degrade the resource for it.
+# Built in: rds.cpu 80 (percent), rds.free_memory 1073741824 (bytes), rds.free_storage 10 (percent of the disk).
+# thresholds:
+#   rds.cpu: 90
+#   rds.free_memory: null
+
 # Resources are grouped by the value of this tag (for example a service or team name).
 # Cost is reported per group, and resources without the tag are listed as "not tagged".
 group_by_tag: service
