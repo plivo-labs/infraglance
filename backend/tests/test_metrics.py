@@ -112,10 +112,10 @@ def test_limits_can_be_moved_or_switched_off_in_the_config(ctx):
         config.Config(thresholds={"rds.cpus": 90})
 
 
-def test_a_stopped_resource_is_not_degraded_by_its_metrics(ctx):
+def test_a_stopped_resource_is_not_asked_about(ctx):
     db = database(health="off")
     record(ctx, "shop", "CPUUtilization", {20: 99})
-    assert measured(ctx, db)["cpu"].breached is True
+    assert measured(ctx, db) == {}
     assert (db.health, db.issue) == ("off", None)
 
 
