@@ -214,24 +214,38 @@ _DATABASES = {
 
 def _day(low: float, high: float, shift: int) -> list[float]:
     """An hourly day that is quiet at night and busiest in the afternoon, the same on every run."""
-    return [round(low + (high - low) * max(0, 1 - abs((h + shift) % 24 - 15) / 9) ** 1.5, 1) for h in range(24)]
+    return [round(low + (high - low) * max(0, 1 - abs((h + shift) % 24 - 15) / 9) ** 1.5, 3) for h in range(24)]
 
 
-def _metrics(id_: str, now: datetime) -> list[Metric]:
-    if id_ not in _DATABASES:
-        return []
-    cpu_low, cpu_high, connections, memory, disk, free = _DATABASES[id_]
-    gb = 2**30
+# For the other types: each metric at its quietest and its busiest.
+_BUSY = {
+    "alb": {"requests": (120, 2400), "errors": (0.02, 0.4), "response_time": (0.08, 0.42)},
+    "ecs": {"cpu": (8, 62), "memory": (41, 58)},
+    "ec2": {"cpu": (6, 48), "network_in": (2e6, 4e7), "network_out": (1e6, 3e7)},
+    "sqs": {"waiting": (0, 40), "oldest_message": (0, 240)},
+}
+
+
+def _metrics(id_: str, type_: str, n: int, now: datetime) -> list[Metric]:
     shift = now.hour - 23  # the last point is the hour just gone
-    cpu = _day(cpu_low, cpu_high, shift)
-    busy = [(c - cpu_low) / (cpu_high - cpu_low) for c in cpu]
-    series = {
-        "cpu": (cpu, None),
-        "connections": ([round(connections * (0.4 + 0.6 * b)) for b in busy], None),
-        "free_memory": ([round((memory + 2.4 * (1 - b)) * gb) for b in busy], None),
-        "free_storage": ([round(disk * gb * (free + 0.0004 * (23 - h))) for h in range(24)], disk * gb),
-    }
-    specs = {spec.key: spec for spec in metrics.SPECS["rds"][1]}
+    series: dict[str, tuple[list[float], float | None]]
+    if id_ in _DATABASES:
+        cpu_low, cpu_high, connections, memory, disk, free = _DATABASES[id_]
+        gb = 2**30
+        cpu = _day(cpu_low, cpu_high, shift)
+        busy = [(c - cpu_low) / (cpu_high - cpu_low) for c in cpu]
+        series = {
+            "cpu": (cpu, None),
+            "connections": ([round(connections * (0.4 + 0.6 * b)) for b in busy], None),
+            "free_memory": ([round((memory + 2.4 * (1 - b)) * gb) for b in busy], None),
+            "free_storage": ([round(disk * gb * (free + 0.0004 * (23 - h))) for h in range(24)], disk * gb),
+        }
+    else:
+        size = 0.5 + (n % 5) * 0.2  # so that no two resources of a type read the same
+        series = {
+            key: (_day(low * size, high * size, shift + n % 3), None) for key, (low, high) in _BUSY[type_].items()
+        }
+    specs = {spec.key: spec for spec in metrics.SPECS[type_][1]}
     return [
         Metric(
             key=key,
@@ -264,7 +278,10 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
             # Made-up ages, spread out so that sorting by date has something to show.
             created_at=now - timedelta(days=30 + 41 * n, hours=5 * n),
             updated_at=None if type_ in ("alb", "rds") else now - timedelta(days=3 * n, hours=7 * n + 1),
-            metrics=_metrics(id_, now),
+            # Nothing is measured for what is stopped, unused, or of a type with no metrics.
+            metrics=_metrics(id_, type_, n, now)
+            if type_ in metrics.SPECS and health != "off" and "no activity" not in status
+            else [],
         )
         for n, (id_, type_, name, group, health, status, _, issue) in enumerate(_RESOURCES)
     ]
