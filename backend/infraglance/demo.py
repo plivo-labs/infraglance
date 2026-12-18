@@ -3,7 +3,19 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from infraglance.models import Access, Connection, Cost, CostLine, DayCost, Exposure, Login, Resource, Snapshot
+from infraglance import metrics
+from infraglance.models import (
+    Access,
+    Connection,
+    Cost,
+    CostLine,
+    DayCost,
+    Exposure,
+    Login,
+    Metric,
+    Resource,
+    Snapshot,
+)
 
 ACCOUNT, REGION = "demo", "us-east-1"
 
@@ -23,9 +35,9 @@ _RESOURCES = [
     ("node-2", "ec2", "ecs-node-2", "shared", "ok", "Running · m6i.xlarge", 210, None),
     ("jumpbox", "ec2", "jumpbox", None, "ok", "Running · t3.small", 18, None),
     ("load-test", "ec2", "tmp-load-test", None, "off", "Stopped 41 days ago", 22, None),
-    ("shop-db", "rds", "shop-db", "storefront", "warn", "Available · 1 alarm firing", 540, "1 alarm firing: shop-db-cpu-high"),
-    ("search-db", "rds", "search-db", "search", "ok", "Available", 322, None),
-    ("checkout-db", "rds", "checkout-db", "checkout", "ok", "Available", 240, None),
+    ("shop-db", "rds", "shop-db", "storefront", "warn", "Available · postgres 16.3 · db.r6g.large", 540, "1 alarm firing: shop-db-cpu-high"),
+    ("search-db", "rds", "search-db", "search", "ok", "Available · postgres 16.3 · db.r6g.large", 322, None),
+    ("checkout-db", "rds", "checkout-db", "checkout", "ok", "Available · postgres 16.3 · db.t4g.medium", 240, None),
     ("cache", "redis", "shared-cache", "shared", "ok", "Available · 2 nodes", 96, None),
     ("orders-queue", "sqs", "orders-queue", "orders", "ok", "12 messages waiting", 4, None),
     ("orders-dlq", "sqs", "orders-dlq", "orders", "warn", "37 messages waiting", 1, "37 messages failed and landed in this dead-letter queue"),
@@ -191,6 +203,50 @@ def _access(now: datetime) -> Access:
     )
 
 
+# Per database: CPU at its quietest and its busiest (%), connections at the busiest, free memory at the
+# tightest and the disk size (GB), and the share of the disk that is free.
+_DATABASES = {
+    "shop-db": (38, 91, 412, 0.7, 200, 0.34),
+    "search-db": (12, 47, 96, 5.2, 100, 0.61),
+    "checkout-db": (9, 33, 58, 2.9, 50, 0.07),
+}
+
+
+def _day(low: float, high: float, shift: int) -> list[float]:
+    """An hourly day that is quiet at night and busiest in the afternoon, the same on every run."""
+    return [round(low + (high - low) * max(0, 1 - abs((h + shift) % 24 - 15) / 9) ** 1.5, 1) for h in range(24)]
+
+
+def _metrics(id_: str, now: datetime) -> list[Metric]:
+    if id_ not in _DATABASES:
+        return []
+    cpu_low, cpu_high, connections, memory, disk, free = _DATABASES[id_]
+    gb = 2**30
+    shift = now.hour - 23  # the last point is the hour just gone
+    cpu = _day(cpu_low, cpu_high, shift)
+    busy = [(c - cpu_low) / (cpu_high - cpu_low) for c in cpu]
+    series = {
+        "cpu": (cpu, None),
+        "connections": ([round(connections * (0.4 + 0.6 * b)) for b in busy], None),
+        "free_memory": ([round((memory + 2.4 * (1 - b)) * gb) for b in busy], None),
+        "free_storage": ([round(disk * gb * (free + 0.0004 * (23 - h))) for h in range(24)], disk * gb),
+    }
+    specs = {spec.key: spec for spec in metrics.SPECS["rds"][1]}
+    return [
+        Metric(
+            key=key,
+            label=specs[key].label,
+            unit=specs[key].unit,
+            low_is_bad=specs[key].low_is_bad,
+            latest=points[-1],
+            worst=min(points) if specs[key].low_is_bad else max(points),
+            points=points,
+            capacity=capacity,
+        )
+        for key, (points, capacity) in series.items()
+    ]
+
+
 def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
     resources = [
         Resource(
@@ -208,12 +264,15 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
             # Made-up ages, spread out so that sorting by date has something to show.
             created_at=now - timedelta(days=30 + 41 * n, hours=5 * n),
             updated_at=None if type_ in ("alb", "rds") else now - timedelta(days=3 * n, hours=7 * n + 1),
+            metrics=_metrics(id_, now),
         )
         for n, (id_, type_, name, group, health, status, _, issue) in enumerate(_RESOURCES)
     ]
     connections = [
         Connection(source=s, target=t, label=label, inferred=inferred) for s, t, label, inferred in _CONNECTIONS
     ]
+    for resource in resources:
+        metrics.judge(resource, metrics.DEFAULT_LIMITS)
     return Snapshot(
         collected_at=now,
         demo=True,
