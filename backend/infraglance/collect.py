@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-from infraglance import access, aws, cost, demo, health
+from infraglance import access, aws, cost, demo, health, metrics
 from infraglance.collectors import COLLECTORS, Collected, Context, Facts
 from infraglance.collectors.base import parallel
 from infraglance.config import Config
@@ -24,11 +24,11 @@ class CollectionFailed(Exception):
 
 
 def collect_region(
-    ctx: Context, with_access: bool = True
+    ctx: Context, with_access: bool = True, limits: dict[str, float | None] | None = None
 ) -> tuple[list[Resource], list[Connection], list[str], list[Exposure], list[str]]:
     """Every collector for one account and region, then the links between what they found and the health
     that takes more than one service to judge. Returns resources, connections, unmatched alarms, security group
-    rules open to the internet, and errors.
+    rules open to the internet, and errors. `limits` are the metric limits to judge by; None leaves metrics unread.
 
     One service failing (a missing permission, say) must not hide the others: it is recorded and the rest count."""
     resources, connections, errors, facts = [], [], [], Facts()
@@ -64,6 +64,14 @@ def collect_region(
     except (BotoCoreError, ClientError) as e:
         log.exception("alarms failed in %s %s", ctx.account, ctx.region)
         errors.append(f"{ctx.account} {ctx.region} alarms: {e}")
+    if limits is not None:
+        try:
+            metrics.collect(ctx, resources, facts)
+            for resource in resources:
+                metrics.judge(resource, limits)
+        except (BotoCoreError, ClientError) as e:
+            log.exception("metrics failed in %s %s", ctx.account, ctx.region)
+            errors.append(f"{ctx.account} {ctx.region} metrics: {e}")
     exposures = []
     if with_access:
         try:
@@ -150,7 +158,10 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
 
     resources, connections, unmatched_alarms, exposures = [], [], [], []
     # Regions are independent: side by side.
-    for found, links, alarms, open_rules, failed in parallel(lambda ctx: collect_region(ctx, cfg.access), regions):
+    limits = metrics.limits(cfg.thresholds) if cfg.metrics else None
+    for found, links, alarms, open_rules, failed in parallel(
+        lambda ctx: collect_region(ctx, cfg.access, limits), regions
+    ):
         resources += found
         connections += links
         unmatched_alarms += alarms
