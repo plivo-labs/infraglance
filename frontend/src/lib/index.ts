@@ -114,14 +114,28 @@ export function when(iso: string): [day: string, time: string] {
   return [DAY.format(d), TIME.format(d)]
 }
 
-/** A metric's value in words: "85%", "0.6 GB", "444". */
+/** A metric's value in words: "85%", "0.6 GB", "444", "1.5 hours". Says the same as show() in the backend. */
 export function measure(value: number, unit: Metric['unit']): string {
-  if (unit === 'percent') return `${Math.round(value)}%`
-  if (unit === 'seconds') return value > 0 && value < 1 ? `${Math.round(value * 1000)} ms` : `${Math.round(value)} s`
+  const short = (n: number) => String(Number(n.toFixed(1)))
+  if (unit === 'percent') return `${value >= 10 || value === 0 ? Math.round(value) : short(value)}%`
+  if (unit === 'seconds') {
+    for (const [size, name] of [
+      [86400, 'day'],
+      [3600, 'hour'],
+      [60, 'min'],
+    ] as const) {
+      if (value >= size) {
+        const n = short(value / size)
+        return n === '1' || name === 'min' ? `${n} ${name}` : `${n} ${name}s`
+      }
+    }
+    return value >= 1 || value === 0 ? `${Math.round(value)} s` : `${Math.round(value * 1000)} ms`
+  }
   if (unit === 'bytes') {
     const gb = value / 2 ** 30
-    if (gb > 0 && gb < 1) return `${Math.round(value / 2 ** 20)} MB`
-    return `${gb >= 10 ? Math.round(gb) : Number(gb.toFixed(1))} GB`
+    if (gb > 0 && gb < 1)
+      return value >= 2 ** 20 ? `${Math.round(value / 2 ** 20)} MB` : `${Math.round(value / 2 ** 10)} KB`
+    return `${gb >= 10 ? Math.round(gb) : short(gb)} GB`
   }
   return Math.round(value).toLocaleString('en-US')
 }
