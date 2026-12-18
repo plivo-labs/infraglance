@@ -16,16 +16,21 @@ cost_refresh_hours: 24
 # assume) and which security group rules are open to the internet. Needs read access to IAM.
 access: true
 
-# Read how busy each resource has been over the last 24 hours from CloudWatch (a database's CPU, connections,
-# free memory and free storage), and count a resource as degraded when a number goes past its limit.
-# Needs the cloudwatch:GetMetricData permission, which bills $0.01 per 1,000 metrics read.
+# Read how busy each resource has been over the last 24 hours from CloudWatch: a database's CPU, connections
+# and free memory, a queue's backlog and oldest message, a load balancer's requests, errors and response time,
+# a service's CPU and memory, an instance's CPU and network. A resource counts as degraded when a number goes
+# past its limit. Needs the cloudwatch:GetMetricData permission, which bills $0.01 per 1,000 metrics read:
+# two to five per resource on every refresh, stopped resources left out.
 metrics: true
 
 # Limits to use instead of the built-in ones. null = show the number but never degrade the resource for it.
-# Built in: rds.cpu 80 (percent), rds.free_memory 1073741824 (bytes), rds.free_storage 10 (percent of the disk).
+# Built in: rds.cpu 80 (percent), rds.free_memory 1073741824 (bytes), rds.free_storage 10 (percent of the disk),
+# sqs.oldest_message 3600 (seconds; dead-letter queues are never judged), alb.errors 1 (percent of requests).
+# Every other number can be given a limit the same way: ecs.cpu, ecs.memory, ec2.cpu, alb.response_time, ...
 # thresholds:
 #   rds.cpu: 90
-#   rds.free_memory: null
+#   ecs.memory: 95
+#   sqs.oldest_message: null
 
 # Resources are grouped by the value of this tag (for example a service or team name).
 # Cost is reported per group, and resources without the tag are listed as "not tagged".
