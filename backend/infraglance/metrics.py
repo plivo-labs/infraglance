@@ -36,7 +36,8 @@ SPECS: dict[str, tuple[Callable[[Resource], dict[str, str]], tuple[Spec, ...]]] 
     "rds": (
         lambda r: {"DBInstanceIdentifier": r.name},
         (
-            Spec("cpu", "CPU", "percent", "AWS/RDS", "CPUUtilization", "Average", limit=80),
+            # The highest minute, not the average: a peak averaged over five minutes reads about half as high.
+            Spec("cpu", "CPU", "percent", "AWS/RDS", "CPUUtilization", "Maximum", limit=80),
             Spec("connections", "Connections", "count", "AWS/RDS", "DatabaseConnections", "Maximum"),
             Spec("free_memory", "Free memory", "bytes", "AWS/RDS", "FreeableMemory", "Minimum", True, 2**30),
             Spec("free_storage", "Free storage", "bytes", "AWS/RDS", "FreeStorageSpace", "Minimum", True, 10, True),
