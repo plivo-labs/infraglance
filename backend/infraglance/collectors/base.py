@@ -79,6 +79,8 @@ class Facts:
     alarm_targets: dict[tuple[str, str], str] = field(default_factory=dict)
     # (resource id, metric key) -> what that metric is a part of, in its unit: a database's disk size in bytes
     capacity: dict[tuple[str, str], float] = field(default_factory=dict)
+    # (resource id, metric key) pairs whose limit does not apply: a dead-letter queue's messages are old by design
+    not_judged: set[tuple[str, str]] = field(default_factory=set)
 
     def merge(self, other: "Facts") -> None:
         for name in self.__dataclass_fields__:
