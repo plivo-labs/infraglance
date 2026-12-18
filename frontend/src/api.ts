@@ -1,6 +1,20 @@
 // Mirrors backend/infraglance/models.py.
 export type Health = 'ok' | 'warn' | 'bad' | 'off'
 
+/** One number CloudWatch keeps about a resource, over the last 24 hours. */
+export interface Metric {
+  key: string
+  label: string
+  unit: 'percent' | 'count' | 'bytes' | 'seconds'
+  low_is_bad: boolean // true where running out is the worry: free memory, free storage
+  latest: number
+  worst: number // the highest reading of the day, or the lowest where low_is_bad
+  points: (number | null)[] // one per hour, oldest first, each the worst of its hour
+  capacity: number | null // what the number is a part of, in the same unit
+  limit: number | null // past this the resource counts as degraded; null = not judged
+  breached: boolean
+}
+
 export interface Resource {
   id: string
   type: string
@@ -14,6 +28,7 @@ export interface Resource {
   alarms: string[]
   tags: Record<string, string>
   details: Record<string, string>
+  metrics: Metric[]
   created_at: string | null
   /** The last change AWS keeps a time for; what that is differs by type (see UPDATED in lib). */
   updated_at: string | null
