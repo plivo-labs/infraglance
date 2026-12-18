@@ -262,3 +262,25 @@ def test_services_and_instances_are_found_by_their_own_names(ctx):
     assert [(m.key, m.worst) for m in api.metrics] == [("memory", 140)]  # of what it reserved: may pass 100
     assert [(m.key, m.worst) for m in node.metrics] == [("network_in", 10 * 2**20)]  # per minute
     assert (api.health, node.health) == ("ok", "ok")  # shown, not judged
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "said"),
+    [
+        (85.4, "percent", "85%"),
+        (0.26, "percent", "0.3%"),
+        (0, "percent", "0%"),
+        (0.042, "seconds", "42 ms"),
+        (45, "seconds", "45 s"),
+        (5400, "seconds", "1.5 hours"),
+        (3600, "seconds", "1 hour"),
+        (172800, "seconds", "2 days"),
+        (300 * 2**10, "bytes", "300 KB"),
+        (0.6 * GB, "bytes", "614 MB"),
+        (2.5 * GB, "bytes", "2.5 GB"),
+        (200 * GB, "bytes", "200 GB"),
+        (1234567, "count", "1,234,567"),
+    ],
+)
+def test_values_are_said_in_the_unit_a_person_would_use(value, unit, said):
+    assert metrics.show(value, unit) == said
