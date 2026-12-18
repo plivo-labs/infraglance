@@ -1,4 +1,4 @@
-import type { Health, Resource, Snapshot } from '../api'
+import type { Health, Metric, Resource, Snapshot } from '../api'
 
 export const HEALTH: Record<Health, { label: string; icon: string }> = {
   ok: { label: 'Healthy', icon: '✓' },
@@ -112,4 +112,16 @@ const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digi
 export function when(iso: string): [day: string, time: string] {
   const d = new Date(iso)
   return [DAY.format(d), TIME.format(d)]
+}
+
+/** A metric's value in words: "85%", "0.6 GB", "444". */
+export function measure(value: number, unit: Metric['unit']): string {
+  if (unit === 'percent') return `${Math.round(value)}%`
+  if (unit === 'seconds') return value > 0 && value < 1 ? `${Math.round(value * 1000)} ms` : `${Math.round(value)} s`
+  if (unit === 'bytes') {
+    const gb = value / 2 ** 30
+    if (gb > 0 && gb < 1) return `${Math.round(value / 2 ** 20)} MB`
+    return `${gb >= 10 ? Math.round(gb) : Number(gb.toFixed(1))} GB`
+  }
+  return Math.round(value).toLocaleString('en-US')
 }
