@@ -70,6 +70,15 @@ Where mounting a file is awkward, such as a container service, put the same YAML
 The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every
 refresh, so the volume does not need a backup.
 
+## AWS permissions
+
+Infraglance only needs read access. [docs/iam-policy.json](docs/iam-policy.json) is the smallest policy that covers
+everything; drop the `CostOptional` or `AccessOptional` statements if you switch those pages off. The AWS managed
+`ReadOnlyAccess` policy also works.
+
+To read several accounts, create a role with this policy in each one and list its `role_arn` under `accounts`.
+Infraglance assumes each role in turn.
+
 ## How it works
 
 - A **collector** runs inside the app on a schedule. It has one module per AWS service, and each returns
