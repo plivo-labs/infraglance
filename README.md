@@ -1,34 +1,139 @@
-# Infraglance
+<p align="center">
+  <img src="docs/logo.svg" width="72" height="72" alt="Infraglance logo">
+</p>
 
-One page to see your AWS infrastructure: what exists, how it is connected, whether it is healthy, what it costs,
-and who can reach it. A small self-hosted service that reads your accounts with read-only access and refreshes
-every 15 minutes.
+<h1 align="center">Infraglance</h1>
 
-> **Status: early development.** Working today: the inventory of load balancers, EC2 instances, ECS services,
-> RDS instances and SQS queues, a map of how they connect, health for each one (state, load balancer targets,
-> dead-letter queues and firing CloudWatch alarms), cost by tag and by AWS service, and access: who can get
-> into the account and what is reachable from the internet.
+<p align="center">
+  <strong>Your whole AWS setup on one page: what is running, what is broken, what it costs and who can get in.</strong>
+</p>
 
-## Try it (demo mode, no AWS account needed)
+<p align="center">
+  A self-hosted, read-only AWS infrastructure dashboard for every account and region. One container, no agents.
+</p>
+
+<p align="center">
+  <a href="https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml"><img src="https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/python-3.12+-3776AB.svg" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/react-19-61DAFB.svg" alt="React 19">
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#what-it-checks">What it checks</a> ·
+  <a href="#connect-your-aws-accounts">Connect AWS</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img src="docs/screenshots/overview.png" alt="Infraglance overview: resource count, health, resources that need attention and cost by service">
+</picture>
+
+Infraglance reads your AWS accounts with read-only access every 15 minutes and turns them into one page anyone on
+the team can open: an inventory of every resource, its health and last 24 hours of metrics, a map of how things
+connect, the monthly bill by service and team, and who has access. It never changes anything in AWS.
+
+> **Early days.** It covers load balancers (ALB and NLB), EC2, ECS, RDS and SQS today, with more services on the
+> [roadmap](#roadmap). Feedback and contributions are very welcome.
+
+## Quick start
+
+See it with sample data in under a minute. No AWS account needed.
 
 ```sh
-docker build -t infraglance:local .
-docker run --rm -p 8080:8080 infraglance:local
+git clone https://github.com/plivo-labs/infraglance.git && cd infraglance
+docker build -t infraglance .
+docker run --rm -p 8080:8080 infraglance
 ```
 
-Open http://localhost:8080. With no config file, Infraglance serves sample data and never calls AWS.
+Open http://localhost:8080. To point it at your own accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
 
-## Configuration
+## Features
 
-Everything specific to your organisation lives in one YAML file; see [config.example.yaml](config.example.yaml).
-Point `INFRAGLANCE_CONFIG` at it:
+- **Inventory** of every resource in every account and region, grouped by a tag of your choice (such as `service`),
+  with a search over all of them.
+- **Health** for each resource: running state, load balancer targets, ECS tasks, dead-letter queues and firing
+  CloudWatch alarms. Anything down or degraded is listed first, with the reason in plain words.
+- **Last 24 hours** of CloudWatch metrics for each resource (CPU, memory, connections, free storage, queue age,
+  5xx errors, response time), with sensible limits you can change.
+- **Map** of how resources connect: load balancer to service, service to database, queue to dead-letter queue.
+- **Cost** from Cost Explorer: month to date, a projection for the month, last month and the last 30 days, by tag and
+  by AWS service, with the share that is not tagged.
+- **Access**: who can get in (IAM users, single sign-on, other AWS accounts, GitHub Actions), which logins need a
+  look (no MFA, old access keys, unused for 90 days), and security groups open to the internet.
+- **Read-only and safe**: it only calls `Describe`, `List` and `Get` APIs. The UI reads a saved snapshot, so
+  opening the page never calls AWS.
+- **One container**: a Python API, a React UI and a SQLite file. No database server or agents to run.
+
+| Resource details with 24-hour metrics | Map of connections |
+|---|---|
+| ![Details for a database: status, a firing alarm and 24-hour charts of CPU, connections and free memory](docs/screenshots/details.png) | ![Map of load balancers, services, queues and databases and how they connect](docs/screenshots/map.png) |
+| **Cost by service and tag** | **Access and internet exposure** |
+| ![Cost this month and last month by service](docs/screenshots/cost.png) | ![IAM users, access keys and security groups open to the internet](docs/screenshots/access.png) |
+
+## What it checks
+
+Every resource also shows its firing CloudWatch alarms. Limits marked with a number turn the resource amber when
+crossed, and you can change them in the config.
+
+| Service | Health | Last 24 hours |
+|---|---|---|
+| **Application Load Balancer** | Healthy targets in each target group | Requests, 5xx error rate (over 1%), p95 response time |
+| **Network Load Balancer** | Healthy targets in each target group | Active and new connections |
+| **ECS service** | Running against desired tasks, and why a task could not start | CPU and memory of what is reserved |
+| **EC2 instance** | State and failing AWS status checks | CPU, network in and out |
+| **RDS database** | Status | CPU (over 80%), connections, free memory (under 1 GB), free storage (under 10%), replica lag |
+| **SQS queue** | Messages landing in a dead-letter queue | Messages waiting, age of the oldest (over 1 hour) |
+
+Connections on the map come from AWS configuration (a load balancer's target groups, a queue's dead-letter queue)
+or are inferred from security group rules, and are marked so.
+
+## Why
+
+The AWS console shows one service in one region of one account at a time. Answering "is anything broken right
+now?", "what talks to this database?" or "who can get into prod?" means opening a dozen tabs. Infraglance puts the
+answers on one page that anyone on the team can open, without giving them console access.
+
+It is not a replacement for a full monitoring stack. It has no agents, alerts or long-term storage: it is the
+first page you open, and it tells you where to look next.
+
+## Connect your AWS accounts
+
+**1. Give it read access.** [docs/iam-policy.json](docs/iam-policy.json) is the smallest policy that covers
+everything. Drop the `CostOptional` or `AccessOptional` statements if you switch those pages off. The AWS managed
+`ReadOnlyAccess` policy also works.
+
+To read several accounts, create a role with this policy in each one. The identity Infraglance runs as needs
+`sts:AssumeRole` on those roles, and each role must trust it.
+
+**2. List your accounts** in a YAML file (the full version is [config.example.yaml](config.example.yaml)):
+
+```yaml
+group_by_tag: service
+accounts:
+  - name: prod
+    role_arn: arn:aws:iam::111111111111:role/infraglance-readonly
+    regions: [us-east-1, eu-west-1]
+  - name: staging
+    role_arn: arn:aws:iam::222222222222:role/infraglance-readonly
+    regions: [us-east-1]
+```
+
+**3. Run it** with the file mounted:
 
 ```sh
 docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/etc/infraglance/config.yaml:ro" \
-  -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance:local
+  -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance
 ```
 
-Where mounting a file is awkward, such as a container service, put the same YAML text in `INFRAGLANCE_CONFIG_YAML`.
+Where mounting a file is awkward, such as on ECS or Kubernetes, put the same YAML text in `INFRAGLANCE_CONFIG_YAML`.
+
+### All settings
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -46,12 +151,43 @@ refresh, so the volume does not need a backup.
 
 ## How it works
 
+```mermaid
+flowchart LR
+    aws["AWS accounts<br/>(read-only roles)"] -->|every 15 min| collector[Collector]
+    collector --> snapshot[("Snapshot<br/>SQLite")]
+    snapshot --> api[API] --> ui[Web UI]
+```
+
 - A **collector** runs inside the app on a schedule. It has one module per AWS service, and each returns
   resources and connections in one common format ([models.py](backend/infraglance/models.py)).
 - **Connections** come from AWS configuration: a load balancer's target groups, a queue's dead-letter queue.
   Where a link is only inferred from what is allowed (a security group rule), it is marked as inferred.
 - The result is stored as a single **snapshot**. If a refresh fails, the last good snapshot stays.
 - The **API** serves the snapshot and the **UI** only ever reads it, so pages are fast and never call AWS.
+
+## FAQ
+
+**Can it change or break anything in my account?**
+No. It only calls read-only `Describe`, `List` and `Get` APIs, and the [IAM policy](docs/iam-policy.json) has no
+write actions in it. Opening the page never calls AWS either: it reads the last saved snapshot.
+
+**What does it cost to run?**
+The container itself is small. The AWS charges you will see:
+CloudWatch metrics cost about $0.12 a month per resource at the default 15-minute refresh (so about $12 a month
+for 100 resources), and Cost Explorer about $1.20 a month per account. Set `metrics: false` or
+`cost_refresh_hours: 0` to switch either off.
+
+**Does it replace Datadog, Grafana or CloudWatch dashboards?**
+No. It keeps no history beyond 24 hours and sends no alerts. It is the first page you open to see what exists and
+what looks wrong, before you dig into those tools.
+
+**Who can see the dashboard?**
+Whoever can reach the container. It has no login of its own, so run it inside your network or VPN, or put it behind
+your usual sign-in proxy.
+
+**Does it work with many accounts and regions?**
+Yes. List every account and region in the config and they all appear on the same pages, with the account and
+region shown on each resource. Accounts are read in parallel.
 
 ## Development
 
@@ -64,6 +200,20 @@ make test    # backend tests
 make lint    # ruff + TypeScript type check
 make image   # build the Docker image
 ```
+
+## Roadmap
+
+Ideas we would like to add next. Open an issue if you need one of these, or something else.
+
+- More services: Lambda, DynamoDB, ElastiCache, S3, API Gateway and CloudFront.
+- Notifications to Slack when something goes down.
+- Right-sizing hints from the 24-hour metrics, such as a database that never goes above 10% CPU.
+- A history of what changed between snapshots.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, test and add a new
+AWS service.
 
 ## Licence
 

@@ -1,0 +1,11 @@
+name: Feature request
+description: A new AWS service, page or idea
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like
+      description: The AWS service or feature, and what you would use it for.
+    validations:
+      required: true
