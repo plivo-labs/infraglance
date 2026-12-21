@@ -1,13 +1,16 @@
-# Infraglance
+# Infraglance: a self-hosted AWS infrastructure dashboard
 
-One page to see your AWS infrastructure: what exists, how it is connected, whether it is healthy, what it costs,
-and who can reach it. A small self-hosted service that reads your accounts with read-only access and refreshes
-every 15 minutes.
+[![CI](https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml/badge.svg)](https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-> **Status: early development.** Working today: the inventory of load balancers, EC2 instances, ECS services,
-> RDS instances and SQS queues, a map of how they connect, health for each one (state, load balancer targets,
-> dead-letter queues and firing CloudWatch alarms), cost by tag and by AWS service, and access: who can get
-> into the account and what is reachable from the internet.
+One page to see your AWS infrastructure across every account and region: what exists, how it is connected,
+whether it is healthy, what it costs and who can reach it. Infraglance is a small open-source service you run
+yourself. It reads your AWS accounts with read-only access, refreshes every 15 minutes and never changes anything.
+
+![Infraglance overview: resource count, health, resources that need attention and cost by service](docs/screenshots/overview.png)
+
+> **Status: early development.** It covers load balancers (ALB and NLB), EC2 instances, ECS services,
+> RDS databases and SQS queues today. More services are on the way.
 
 ## Try it (demo mode, no AWS account needed)
 
