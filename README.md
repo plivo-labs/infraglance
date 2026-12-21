@@ -165,6 +165,30 @@ flowchart LR
 - The result is stored as a single **snapshot**. If a refresh fails, the last good snapshot stays.
 - The **API** serves the snapshot and the **UI** only ever reads it, so pages are fast and never call AWS.
 
+## FAQ
+
+**Can it change or break anything in my account?**
+No. It only calls read-only `Describe`, `List` and `Get` APIs, and the [IAM policy](docs/iam-policy.json) has no
+write actions in it. Opening the page never calls AWS either: it reads the last saved snapshot.
+
+**What does it cost to run?**
+The container itself is small. The AWS charges you will see:
+CloudWatch metrics cost about $0.12 a month per resource at the default 15-minute refresh (so about $12 a month
+for 100 resources), and Cost Explorer about $1.20 a month per account. Set `metrics: false` or
+`cost_refresh_hours: 0` to switch either off.
+
+**Does it replace Datadog, Grafana or CloudWatch dashboards?**
+No. It keeps no history beyond 24 hours and sends no alerts. It is the first page you open to see what exists and
+what looks wrong, before you dig into those tools.
+
+**Who can see the dashboard?**
+Whoever can reach the container. It has no login of its own, so run it inside your network or VPN, or put it behind
+your usual sign-in proxy.
+
+**Does it work with many accounts and regions?**
+Yes. List every account and region in the config and they all appear on the same pages, with the account and
+region shown on each resource. Accounts are read in parallel.
+
 ## Development
 
 Needs [uv](https://docs.astral.sh/uv/) and Node 22.
