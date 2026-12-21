@@ -151,6 +151,13 @@ refresh, so the volume does not need a backup.
 
 ## How it works
 
+```mermaid
+flowchart LR
+    aws["AWS accounts<br/>(read-only roles)"] -->|every 15 min| collector[Collector]
+    collector --> snapshot[("Snapshot<br/>SQLite")]
+    snapshot --> api[API] --> ui[Web UI]
+```
+
 - A **collector** runs inside the app on a schedule. It has one module per AWS service, and each returns
   resources and connections in one common format ([models.py](backend/infraglance/models.py)).
 - **Connections** come from AWS configuration: a load balancer's target groups, a queue's dead-letter queue.
