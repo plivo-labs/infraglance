@@ -21,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="https://plivo-labs.github.io/infraglance/"><strong>Website</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
   <a href="#what-it-checks">What it checks</a> ·
