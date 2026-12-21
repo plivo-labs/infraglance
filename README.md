@@ -1,16 +1,57 @@
-# Infraglance: a self-hosted AWS infrastructure dashboard
+<p align="center">
+  <img src="docs/logo.svg" width="72" height="72" alt="Infraglance logo">
+</p>
 
-[![CI](https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml/badge.svg)](https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+<h1 align="center">Infraglance</h1>
 
-One page to see your AWS infrastructure across every account and region: what exists, how it is connected,
-whether it is healthy, what it costs and who can reach it. Infraglance is a small open-source service you run
-yourself. It reads your AWS accounts with read-only access, refreshes every 15 minutes and never changes anything.
+<p align="center">
+  <strong>Your whole AWS setup on one page: what is running, what is broken, what it costs and who can get in.</strong>
+</p>
 
-![Infraglance overview: resource count, health, resources that need attention and cost by service](docs/screenshots/overview.png)
+<p align="center">
+  A self-hosted, read-only AWS infrastructure dashboard for every account and region. One container, no agents.
+</p>
 
-> **Status: early development.** It covers load balancers (ALB and NLB), EC2 instances, ECS services,
-> RDS databases and SQS queues today. More services are on the way.
+<p align="center">
+  <a href="https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml"><img src="https://github.com/plivo-labs/infraglance/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/python-3.12+-3776AB.svg" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/react-19-61DAFB.svg" alt="React 19">
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#what-it-checks">What it checks</a> ·
+  <a href="#connect-your-aws-accounts">Connect AWS</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img src="docs/screenshots/overview.png" alt="Infraglance overview: resource count, health, resources that need attention and cost by service">
+</picture>
+
+Infraglance reads your AWS accounts with read-only access every 15 minutes and turns them into one page anyone on
+the team can open: an inventory of every resource, its health and last 24 hours of metrics, a map of how things
+connect, the monthly bill by service and team, and who has access. It never changes anything in AWS.
+
+> **Early days.** It covers load balancers (ALB and NLB), EC2, ECS, RDS and SQS today, with more services on the
+> [roadmap](#roadmap). Feedback and contributions are very welcome.
+
+## Quick start
+
+See it with sample data in under a minute. No AWS account needed.
+
+```sh
+git clone https://github.com/plivo-labs/infraglance.git && cd infraglance
+docker build -t infraglance .
+docker run --rm -p 8080:8080 infraglance
+```
+
+Open http://localhost:8080. To point it at your own accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
 
 ## Features
 
