@@ -53,10 +53,20 @@ def test_store_round_trips_and_replaces(tmp_path):
     assert store.latest() == second
 
 
-def test_config_without_file_is_demo(monkeypatch):
+def test_config_without_file_is_demo(monkeypatch, tmp_path):
     monkeypatch.delenv("INFRAGLANCE_CONFIG", raising=False)
     monkeypatch.delenv("INFRAGLANCE_CONFIG_YAML", raising=False)
+    monkeypatch.setattr(config, "DEFAULT_PATH", tmp_path / "missing.yaml")
     assert config.load().demo is True
+
+
+def test_config_is_read_from_the_default_path(monkeypatch, tmp_path):
+    monkeypatch.delenv("INFRAGLANCE_CONFIG", raising=False)
+    monkeypatch.delenv("INFRAGLANCE_CONFIG_YAML", raising=False)
+    path = tmp_path / "config.yaml"
+    path.write_text("accounts:\n  - name: prod\n    regions: [us-east-1]\n")
+    monkeypatch.setattr(config, "DEFAULT_PATH", path)
+    assert config.load().accounts[0].name == "prod"
 
 
 def test_config_can_be_given_as_text(monkeypatch):

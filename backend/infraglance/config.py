@@ -1,7 +1,8 @@
 """Settings. Everything specific to one organisation lives in the config file, never in code.
 
-The file is named by INFRAGLANCE_CONFIG. Where mounting a file is awkward (a container service, say),
-INFRAGLANCE_CONFIG_YAML carries the same YAML as text. With neither, the app runs in demo mode on sample data."""
+The file is named by INFRAGLANCE_CONFIG, or else is DEFAULT_PATH if that exists, so a container only needs the file
+mounted there. Where mounting a file is awkward (a container service, say), INFRAGLANCE_CONFIG_YAML carries the same
+YAML as text. With none of these, the app runs in demo mode on sample data."""
 
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from infraglance import metrics as measured
+
+DEFAULT_PATH = Path("/etc/infraglance/config.yaml")
 
 
 class Account(BaseModel):
@@ -47,6 +50,8 @@ def load(path: str | os.PathLike[str] | None = None) -> Config:
         source, text = str(path), Path(path).read_text()
     elif text := os.environ.get("INFRAGLANCE_CONFIG_YAML"):
         source = "INFRAGLANCE_CONFIG_YAML"
+    elif DEFAULT_PATH.is_file():
+        source, text = str(DEFAULT_PATH), DEFAULT_PATH.read_text()
     else:
         return Config(demo=True)
     cfg = Config.model_validate(yaml.safe_load(text) or {})
