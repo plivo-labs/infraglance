@@ -56,6 +56,15 @@ jobs:
           docker run -d --name ig -p 8080:8080 infraglance:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/snapshot >/dev/null && exit 0; sleep 1; done
           docker logs ig; exit 1
+      # Self-hosters only mount their file at /etc/infraglance/config.yaml: check it is picked up with no other setting.
+      - name: Config at the default path
+        run: |
+          printf 'demo: true\npoll_interval_minutes: 7\n' > config.yaml
+          docker run -d --name ig2 -p 8081:8080 -v "$PWD/config.yaml:/etc/infraglance/config.yaml:ro" infraglance:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8081/api/meta | grep -q '"poll_interval_minutes":7' && exit 0; sleep 1
+          done
+          docker logs ig2; exit 1
 
   # This repository will be public: no credential, account ID or key may ever be committed.
   secrets:
