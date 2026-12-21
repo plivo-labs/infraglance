@@ -85,26 +85,38 @@ answers on one page that anyone on the team can open, without giving them consol
 It is not a replacement for a full monitoring stack. It has no agents, alerts or long-term storage: it is the
 first page you open, and it tells you where to look next.
 
-## Try it (demo mode, no AWS account needed)
+## Connect your AWS accounts
 
-```sh
-docker build -t infraglance:local .
-docker run --rm -p 8080:8080 infraglance:local
+**1. Give it read access.** [docs/iam-policy.json](docs/iam-policy.json) is the smallest policy that covers
+everything. Drop the `CostOptional` or `AccessOptional` statements if you switch those pages off. The AWS managed
+`ReadOnlyAccess` policy also works.
+
+To read several accounts, create a role with this policy in each one. The identity Infraglance runs as needs
+`sts:AssumeRole` on those roles, and each role must trust it.
+
+**2. List your accounts** in a YAML file (the full version is [config.example.yaml](config.example.yaml)):
+
+```yaml
+group_by_tag: service
+accounts:
+  - name: prod
+    role_arn: arn:aws:iam::111111111111:role/infraglance-readonly
+    regions: [us-east-1, eu-west-1]
+  - name: staging
+    role_arn: arn:aws:iam::222222222222:role/infraglance-readonly
+    regions: [us-east-1]
 ```
 
-Open http://localhost:8080. With no config file, Infraglance serves sample data and never calls AWS.
-
-## Configuration
-
-Everything specific to your organisation lives in one YAML file; see [config.example.yaml](config.example.yaml).
-Point `INFRAGLANCE_CONFIG` at it:
+**3. Run it** with the file mounted:
 
 ```sh
 docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/etc/infraglance/config.yaml:ro" \
-  -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance:local
+  -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance
 ```
 
-Where mounting a file is awkward, such as a container service, put the same YAML text in `INFRAGLANCE_CONFIG_YAML`.
+Where mounting a file is awkward, such as on ECS or Kubernetes, put the same YAML text in `INFRAGLANCE_CONFIG_YAML`.
+
+### All settings
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -119,15 +131,6 @@ Where mounting a file is awkward, such as a container service, put the same YAML
 
 The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every
 refresh, so the volume does not need a backup.
-
-## AWS permissions
-
-Infraglance only needs read access. [docs/iam-policy.json](docs/iam-policy.json) is the smallest policy that covers
-everything; drop the `CostOptional` or `AccessOptional` statements if you switch those pages off. The AWS managed
-`ReadOnlyAccess` policy also works.
-
-To read several accounts, create a role with this policy in each one and list its `role_arn` under `accounts`.
-The identity Infraglance runs as needs `sts:AssumeRole` on those roles, and each role must trust it.
 
 ## How it works
 
