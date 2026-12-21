@@ -12,6 +12,29 @@ yourself. It reads your AWS accounts with read-only access, refreshes every 15 m
 > **Status: early development.** It covers load balancers (ALB and NLB), EC2 instances, ECS services,
 > RDS databases and SQS queues today. More services are on the way.
 
+## Features
+
+- **Inventory** of every resource in every account and region, grouped by a tag of your choice (such as `service`),
+  with a search over all of them.
+- **Health** for each resource: running state, load balancer targets, ECS tasks, dead-letter queues and firing
+  CloudWatch alarms. Anything down or degraded is listed first, with the reason in plain words.
+- **Last 24 hours** of CloudWatch metrics for each resource (CPU, memory, connections, free storage, queue age,
+  5xx errors, response time), with sensible limits you can change.
+- **Map** of how resources connect: load balancer to service, service to database, queue to dead-letter queue.
+- **Cost** from Cost Explorer: month to date, a projection for the month, last month and the last 30 days, by tag and
+  by AWS service, with the share that is not tagged.
+- **Access**: who can get in (IAM users, single sign-on, other AWS accounts, GitHub Actions), which logins need a
+  look (no MFA, old access keys, unused for 90 days), and security groups open to the internet.
+- **Read-only and safe**: it only calls `Describe`, `List` and `Get` APIs. The UI reads a saved snapshot, so
+  opening the page never calls AWS.
+- **One container**: a Python API, a React UI and a SQLite file. No database or agent to run.
+
+| Resource details with 24-hour metrics | Map of connections |
+|---|---|
+| ![Details for a database: status, a firing alarm and 24-hour charts of CPU, connections and free memory](docs/screenshots/details.png) | ![Map of load balancers, services, queues and databases and how they connect](docs/screenshots/map.png) |
+| **Cost by service and tag** | **Access and internet exposure** |
+| ![Cost this month and last month by service](docs/screenshots/cost.png) | ![IAM users, access keys and security groups open to the internet](docs/screenshots/access.png) |
+
 ## Try it (demo mode, no AWS account needed)
 
 ```sh
