@@ -180,8 +180,15 @@ you already use. To upgrade, pull the new image and restart; the version is show
 | `thresholds` | | Limits past which a resource counts as degraded, replacing the built-in ones: `rds.cpu` (80, percent), `rds.free_memory` (1 GB, in bytes), `rds.free_storage` (10, percent of the disk), `sqs.oldest_message` (3600, seconds), `alb.errors` (1, percent of requests). Any other metric can be given one, such as `ecs.memory`. `null` shows the number without judging it. |
 | `accounts` | | The accounts and regions to read. `role_arn` is optional: without it the process's own credentials are used. |
 
-The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every
-refresh, so the volume does not need a backup.
+The latest snapshot is kept in a SQLite file under `/data`. It is rebuilt on every refresh, so the volume does not
+need a backup.
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `INFRAGLANCE_CONFIG` | `/etc/infraglance/config.yaml` | Path of the config file. |
+| `INFRAGLANCE_CONFIG_YAML` | | The config as YAML text, for platforms where mounting a file is awkward. |
+| `INFRAGLANCE_DATA_DIR` | `/data` | Where the snapshot is kept. |
+| `AWS_PROFILE`, `AWS_*` | | The usual AWS SDK settings, used when there is no instance or task role. |
 
 ## How it works
 
