@@ -27,7 +27,7 @@ yourself. It reads your AWS accounts with read-only access, refreshes every 15 m
   look (no MFA, old access keys, unused for 90 days), and security groups open to the internet.
 - **Read-only and safe**: it only calls `Describe`, `List` and `Get` APIs. The UI reads a saved snapshot, so
   opening the page never calls AWS.
-- **One container**: a Python API, a React UI and a SQLite file. No database or agent to run.
+- **One container**: a Python API, a React UI and a SQLite file. No database server or agents to run.
 
 | Resource details with 24-hour metrics | Map of connections |
 |---|---|
