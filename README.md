@@ -46,12 +46,11 @@ connect, the monthly bill by service and team, and who has access. It never chan
 See it with sample data in under a minute. No AWS account needed.
 
 ```sh
-git clone https://github.com/plivo-labs/infraglance.git && cd infraglance
-docker build -t infraglance .
-docker run --rm -p 8080:8080 infraglance
+docker run --rm -p 8080:8080 ghcr.io/plivo-labs/infraglance
 ```
 
-Open http://localhost:8080. To point it at your own accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
+Open http://localhost:8080. The image runs on Intel and ARM, including Apple silicon. To point it at your own
+accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
 
 ## Features
 
@@ -124,14 +123,49 @@ accounts:
     regions: [us-east-1]
 ```
 
-**3. Run it** with the file mounted:
+**3. Run it** wherever suits you. The config is read from `/etc/infraglance/config.yaml` inside the container.
+
+<details open>
+<summary><strong>Docker Compose</strong> (a laptop or a single server)</summary>
+
+Download [compose.yaml](compose.yaml) next to your `config.yaml`, then:
 
 ```sh
-docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/etc/infraglance/config.yaml:ro" \
-  -e INFRAGLANCE_CONFIG=/etc/infraglance/config.yaml infraglance
+docker compose up -d
 ```
 
-Where mounting a file is awkward, such as on ECS or Kubernetes, put the same YAML text in `INFRAGLANCE_CONFIG_YAML`.
+It mounts `~/.aws` read-only so your own AWS profile is used. Pick the profile with `AWS_PROFILE=my-profile docker
+compose up -d`. On an EC2 instance with an instance role, remove the `~/.aws` line and `AWS_PROFILE`.
+
+</details>
+
+<details>
+<summary><strong>Docker</strong></summary>
+
+```sh
+docker run -d --name infraglance -p 8080:8080 \
+  -v "$PWD/config.yaml:/etc/infraglance/config.yaml:ro" \
+  -v "$HOME/.aws:/data/.aws:ro" -e AWS_PROFILE=my-profile \
+  -v infraglance-data:/data \
+  ghcr.io/plivo-labs/infraglance
+```
+
+</details>
+
+<details>
+<summary><strong>Amazon ECS, EKS or any container platform</strong></summary>
+
+- Run the image `ghcr.io/plivo-labs/infraglance` with port `8080`. 0.25 vCPU and 512 MB of memory is plenty.
+- Give the task or pod an IAM role with the [policy above](docs/iam-policy.json). No keys are needed.
+- Put the config YAML in the `INFRAGLANCE_CONFIG_YAML` environment variable, or mount it at
+  `/etc/infraglance/config.yaml`.
+- Use `/healthz` as the health check. Storage is optional: without a volume, the first page load after a restart
+  waits for one refresh.
+
+</details>
+
+Infraglance has no login of its own. Run it inside your private network or VPN, or put it behind the sign-in proxy
+you already use. To upgrade, pull the new image and restart; the version is shown at the bottom of the sidebar.
 
 ### All settings
 
@@ -146,8 +180,15 @@ Where mounting a file is awkward, such as on ECS or Kubernetes, put the same YAM
 | `thresholds` | | Limits past which a resource counts as degraded, replacing the built-in ones: `rds.cpu` (80, percent), `rds.free_memory` (1 GB, in bytes), `rds.free_storage` (10, percent of the disk), `sqs.oldest_message` (3600, seconds), `alb.errors` (1, percent of requests). Any other metric can be given one, such as `ecs.memory`. `null` shows the number without judging it. |
 | `accounts` | | The accounts and regions to read. `role_arn` is optional: without it the process's own credentials are used. |
 
-The latest snapshot is kept in a SQLite file under `/data` (`INFRAGLANCE_DATA_DIR`). It is rebuilt on every
-refresh, so the volume does not need a backup.
+The latest snapshot is kept in a SQLite file under `/data`. It is rebuilt on every refresh, so the volume does not
+need a backup.
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `INFRAGLANCE_CONFIG` | `/etc/infraglance/config.yaml` | Path of the config file. |
+| `INFRAGLANCE_CONFIG_YAML` | | The config as YAML text, for platforms where mounting a file is awkward. |
+| `INFRAGLANCE_DATA_DIR` | `/data` | Where the snapshot is kept. |
+| `AWS_PROFILE`, `AWS_*` | | The usual AWS SDK settings, used when there is no instance or task role. |
 
 ## How it works
 

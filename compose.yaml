@@ -1,0 +1,21 @@
+# Run Infraglance with `docker compose up -d`, then open http://localhost:8080.
+#
+# 1. Copy config.example.yaml to config.yaml and list your accounts and regions.
+# 2. Give it AWS credentials. On a laptop the ~/.aws mount below uses your own profile.
+#    On EC2, ECS or EKS, delete that mount and AWS_PROFILE: the instance or task role is used instead.
+
+services:
+  infraglance:
+    image: ghcr.io/plivo-labs/infraglance:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config.yaml:/etc/infraglance/config.yaml:ro
+      - ~/.aws:/data/.aws:ro
+      - data:/data
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+    restart: unless-stopped
+
+volumes:
+  data:
