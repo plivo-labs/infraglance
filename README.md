@@ -109,6 +109,20 @@ make lint    # ruff + TypeScript type check
 make image   # build the Docker image
 ```
 
+## Roadmap
+
+Ideas we would like to add next. Open an issue if you need one of these, or something else.
+
+- More services: Lambda, DynamoDB, ElastiCache, S3, API Gateway and CloudFront.
+- Notifications to Slack when something goes down.
+- Right-sizing hints from the 24-hour metrics, such as a database that never goes above 10% CPU.
+- A history of what changed between snapshots.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, test and add a new
+AWS service.
+
 ## Licence
 
 Apache 2.0. See [LICENSE](LICENSE).
