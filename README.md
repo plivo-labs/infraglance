@@ -35,6 +35,15 @@ yourself. It reads your AWS accounts with read-only access, refreshes every 15 m
 | **Cost by service and tag** | **Access and internet exposure** |
 | ![Cost this month and last month by service](docs/screenshots/cost.png) | ![IAM users, access keys and security groups open to the internet](docs/screenshots/access.png) |
 
+## Why
+
+The AWS console shows one service in one region of one account at a time. Answering "is anything broken right
+now?", "what talks to this database?" or "who can get into prod?" means opening a dozen tabs. Infraglance puts the
+answers on one page that anyone on the team can open, without giving them console access.
+
+It is not a replacement for a full monitoring stack. It has no agents, alerts or long-term storage: it is the
+first page you open, and it tells you where to look next.
+
 ## Try it (demo mode, no AWS account needed)
 
 ```sh
@@ -77,7 +86,7 @@ everything; drop the `CostOptional` or `AccessOptional` statements if you switch
 `ReadOnlyAccess` policy also works.
 
 To read several accounts, create a role with this policy in each one and list its `role_arn` under `accounts`.
-Infraglance assumes each role in turn.
+The identity Infraglance runs as needs `sts:AssumeRole` on those roles, and each role must trust it.
 
 ## How it works
 
