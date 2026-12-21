@@ -46,12 +46,11 @@ connect, the monthly bill by service and team, and who has access. It never chan
 See it with sample data in under a minute. No AWS account needed.
 
 ```sh
-git clone https://github.com/plivo-labs/infraglance.git && cd infraglance
-docker build -t infraglance .
-docker run --rm -p 8080:8080 infraglance
+docker run --rm -p 8080:8080 ghcr.io/plivo-labs/infraglance
 ```
 
-Open http://localhost:8080. To point it at your own accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
+Open http://localhost:8080. The image runs on Intel and ARM, including Apple silicon. To point it at your own
+accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
 
 ## Features
 
