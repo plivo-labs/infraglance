@@ -76,6 +76,23 @@ Open http://localhost:8080. To point it at your own accounts, see [Connect your 
 | **Cost by service and tag** | **Access and internet exposure** |
 | ![Cost this month and last month by service](docs/screenshots/cost.png) | ![IAM users, access keys and security groups open to the internet](docs/screenshots/access.png) |
 
+## What it checks
+
+Every resource also shows its firing CloudWatch alarms. Limits marked with a number turn the resource amber when
+crossed, and you can change them in the config.
+
+| Service | Health | Last 24 hours |
+|---|---|---|
+| **Application Load Balancer** | Healthy targets in each target group | Requests, 5xx error rate (over 1%), p95 response time |
+| **Network Load Balancer** | Healthy targets in each target group | Active and new connections |
+| **ECS service** | Running against desired tasks, and why a task could not start | CPU and memory of what is reserved |
+| **EC2 instance** | State and failing AWS status checks | CPU, network in and out |
+| **RDS database** | Status | CPU (over 80%), connections, free memory (under 1 GB), free storage (under 10%), replica lag |
+| **SQS queue** | Messages landing in a dead-letter queue | Messages waiting, age of the oldest (over 1 hour) |
+
+Connections on the map come from AWS configuration (a load balancer's target groups, a queue's dead-letter queue)
+or are inferred from security group rules, and are marked so.
+
 ## Why
 
 The AWS console shows one service in one region of one account at a time. Answering "is anything broken right
