@@ -35,6 +35,15 @@
   "author": { "@type": "Organization", "name": "Plivo", "url": "https://www.plivo.com" }
 }
 </script>
+<script>
+  // Pick the theme before the first paint: the visitor's saved choice, else their system setting.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('infraglance-site-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Sora:wght@400;600&display=swap" rel="stylesheet">
@@ -49,14 +58,20 @@
     --r: 2px; --max: 1228px;
     color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --canvas: #09090b; --surface: #111317; --surface-2: #181a20; --hairline: #27272a; --hairline-strong: #40444f;
-      --ink: #ffffff; --ink-muted: #a0a1ab; --ink-subtle: #a1a1aa; --code: #181a20;
-      --brand-text: #4d6aff; --action: #fafafa; --action-fg: #0f1729;
-      color-scheme: dark;
-    }
+  :root[data-theme="dark"] {
+    --canvas: #09090b; --surface: #111317; --surface-2: #181a20; --hairline: #27272a; --hairline-strong: #40444f;
+    --ink: #ffffff; --ink-muted: #a0a1ab; --ink-subtle: #a1a1aa; --code: #181a20;
+    --brand-text: #4d6aff; --action: #fafafa; --action-fg: #0f1729;
+    color-scheme: dark;
   }
+
+  /* Theme toggle */
+  .theme { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--hairline);
+    border-radius: var(--r); background: var(--canvas); color: var(--ink-muted); cursor: pointer; transition: color .15s, border-color .15s; }
+  .theme:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .theme:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .theme svg { width: 16px; height: 16px; }
+  :root[data-theme="dark"] .theme .moon, :root:not([data-theme="dark"]) .theme .sun { display: none; }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--canvas); color: var(--ink); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
@@ -73,7 +88,7 @@
   .nav { display: flex; gap: 22px; margin-left: auto; }
   .nav a { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; text-decoration: none; color: var(--ink-muted); }
   .nav a:hover { color: var(--ink); }
-  @media (max-width: 760px) { .nav { display: none; } .bar .btn { margin-left: auto; } }
+  @media (max-width: 760px) { .nav { display: none; } .theme { margin-left: auto; } }
 
   /* Buttons */
   .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--r); border: 1px solid transparent;
@@ -228,6 +243,10 @@
       <a href="#self-host">Self-host</a>
       <a href="#faq">FAQ</a>
     </nav>
+    <button class="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
     <a class="btn btn-outline btn-sm" href="https://github.com/plivo-labs/infraglance">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       Star<span class="stars" hidden></span>
@@ -257,10 +276,8 @@
       </div>
 
       <div class="shot frame"><i></i>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="screenshots/overview-dark.png">
-          <img src="screenshots/overview.png" width="2880" height="1800" alt="The Infraglance overview: resource count, health by type, resources that need attention and cost by service">
-        </picture>
+        <img id="hero-img" src="screenshots/overview.png" width="2880" height="1800" alt="The Infraglance overview: resource count, health by type, resources that need attention and cost by service">
+        <script>if (document.documentElement.dataset.theme === 'dark') document.getElementById('hero-img').src = 'screenshots/overview-dark.png'</script>
       </div>
     </div>
   </div>
@@ -446,6 +463,28 @@
 </footer>
 
 <script>
+  // Theme toggle: remembers the visitor's choice; without one, follows the system setting as it changes.
+  const root = document.documentElement;
+  const themeBtn = document.querySelector('.theme');
+  function applyTheme(t) {
+    root.dataset.theme = t;
+    document.getElementById('hero-img').src = t === 'dark' ? 'screenshots/overview-dark.png' : 'screenshots/overview.png';
+    const label = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.title = label;
+  }
+  applyTheme(root.dataset.theme);
+  themeBtn.addEventListener('click', () => {
+    const t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('infraglance-site-theme', t); } catch {}
+    applyTheme(t);
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem('infraglance-site-theme'); } catch {}
+    if (!saved) applyTheme(e.matches ? 'dark' : 'light');
+  });
+
   // Copy buttons
   document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; }
