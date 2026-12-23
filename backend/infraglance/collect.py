@@ -25,13 +25,14 @@ class CollectionFailed(Exception):
 
 def collect_region(
     ctx: Context, with_access: bool = True, limits: dict[str, float | None] | None = None
-) -> tuple[list[Resource], list[Connection], list[str], list[Exposure], list[str]]:
+) -> tuple[list[Resource], list[Connection], list[str], list[Exposure], list[str], bool]:
     """Every collector for one account and region, then the links between what they found and the health
     that takes more than one service to judge. Returns resources, connections, unmatched alarms, security group
-    rules open to the internet, and errors. `limits` are the metric limits to judge by; None leaves metrics unread.
+    rules open to the internet, errors, and whether every resource collector answered. `limits` are the metric
+    limits to judge by; None leaves metrics unread.
 
     One service failing (a missing permission, say) must not hide the others: it is recorded and the rest count."""
-    resources, connections, errors, facts = [], [], [], Facts()
+    resources, connections, errors, facts, complete = [], [], [], Facts(), True
 
     def run(item: tuple[str, Callable[[Context], Collected]]) -> Collected | str:
         name, collect = item
@@ -44,6 +45,7 @@ def collect_region(
     for got in parallel(run, COLLECTORS.items()):
         if isinstance(got, str):
             errors.append(got)
+            complete = False
             continue
         resources += got.resources
         connections += got.connections
@@ -79,7 +81,7 @@ def collect_region(
         except (BotoCoreError, ClientError) as e:
             log.exception("exposure failed in %s %s", ctx.account, ctx.region)
             errors.append(f"{ctx.account} {ctx.region} exposure: {e}")
-    return resources, connections, unmatched_alarms, exposures, errors
+    return resources, connections, unmatched_alarms, exposures, errors, complete
 
 
 def collect_logins(
@@ -144,7 +146,7 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
     if cfg.demo:
         return demo.snapshot(now, cfg.group_by_tag)
 
-    regions, errors, sessions = [], [], {}
+    regions, errors, sessions, incomplete = [], [], {}, set()
     for account in cfg.accounts:
         try:
             session = aws.session_for(account)
@@ -152,6 +154,7 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
         except (BotoCoreError, ClientError) as e:
             log.exception("no credentials for account %s", account.name)
             errors.append(f"{account.name}: could not get credentials ({e})")
+            incomplete.add(account.name)
             continue
         sessions[account.name] = (session, account_id)
         regions += [Context(account.name, account_id, region, cfg.group_by_tag, session) for region in account.regions]
@@ -159,9 +162,10 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
     resources, connections, unmatched_alarms, exposures = [], [], [], []
     # Regions are independent: side by side.
     limits = metrics.limits(cfg.thresholds) if cfg.metrics else None
-    for found, links, alarms, open_rules, failed in parallel(
-        lambda ctx: collect_region(ctx, cfg.access, limits), regions
-    ):
+    collected = parallel(lambda ctx: collect_region(ctx, cfg.access, limits), regions)
+    for ctx, (found, links, alarms, open_rules, failed, complete) in zip(regions, collected, strict=True):
+        if not complete:
+            incomplete.add(ctx.account)
         resources += found
         connections += links
         unmatched_alarms += alarms
@@ -194,6 +198,7 @@ def collect_once(cfg: Config, previous: Snapshot | None = None) -> Snapshot:
         cost=spend,
         access=who,
         errors=errors,
+        incomplete=sorted(incomplete),
     )
 
 
