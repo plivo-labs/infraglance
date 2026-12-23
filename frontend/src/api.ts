@@ -104,6 +104,24 @@ export interface Snapshot {
   errors: string[]
 }
 
+export interface Change {
+  id: string // Resource.id
+  type: string
+  name: string
+}
+
+/** One account's counts on one day: the history kept after the snapshot itself is replaced. */
+export interface Day {
+  day: string // YYYY-MM-DD, UTC
+  account: string
+  resources: number
+  untagged: number
+  by_type: Record<string, number>
+  by_health: Partial<Record<Health, number>>
+  added: Change[] // were not there on the day recorded before this one
+  removed: Change[]
+}
+
 export interface Meta {
   version: string
   demo: boolean
@@ -123,3 +141,4 @@ async function get<T>(path: string): Promise<T> {
 
 export const getMeta = () => get<Meta>('/api/meta')
 export const getSnapshot = () => get<Snapshot>('/api/snapshot')
+export const getHistory = () => get<Day[]>('/api/history')
