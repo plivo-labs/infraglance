@@ -1,10 +1,11 @@
-import { ArrowUpDown, Download, Layers, Tag, TriangleAlert } from 'lucide-react'
+import { ArrowUpDown, Download, Layers, Tag, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { DataTable, Empty, NUM, PageHeader, Section, Stat, Stats, TextButton, TypeTag } from './components'
 import { Button } from './components/ui/button'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
+import type { Actor, Change } from './api'
 import { type Filters, niceStep, NO_FILTERS, type TrendDay } from './lib'
 import { cn } from './lib/utils'
 
@@ -208,6 +209,76 @@ const describe = (label: string, days: TrendDay[], values: number[]) =>
   `${label} per day, ${short(days[0].day)} to ${short(days.at(-1)!.day)}: from ${values[0]} to ${values.at(-1)}, ` +
   `lowest ${Math.min(...values)}, highest ${Math.max(...values)}`
 
+// ---- who made a change
+
+const SERVICES: Record<string, string> = {
+  'autoscaling.amazonaws.com': 'EC2 Auto Scaling',
+  'ecs.application-autoscaling.amazonaws.com': 'Application Auto Scaling',
+  'cloudformation.amazonaws.com': 'CloudFormation',
+  'elasticbeanstalk.amazonaws.com': 'Elastic Beanstalk',
+}
+const KIND: Record<Actor['kind'], string> = {
+  person: 'Person',
+  user: 'IAM user',
+  root: 'Root user',
+  role: 'Role',
+  service: 'AWS service',
+}
+const UNKNOWN = '__unknown'
+const WAITING = '__waiting'
+
+/** The name to show for whoever made a change. */
+function actorName(a: Actor): string {
+  if (a.kind === 'service') return SERVICES[a.name] ?? a.name.replace(/\.amazonaws\.com$/, '')
+  if (a.kind === 'root') return 'Root user'
+  return a.name
+}
+
+/** Who made a change, or why that is not known: CloudTrail can take a quarter of an hour to show an event, so a
+    change from today or yesterday may still be looked up. */
+function author(c: Change, day: string, newest: string): { key: string; label: string; actor: Actor | null } {
+  if (c.by) return { key: `${c.by.kind}:${c.by.name}`, label: actorName(c.by), actor: c.by }
+  const recent = time(newest) - time(day) <= MS_PER_DAY
+  return !c.looked_up && recent
+    ? { key: WAITING, label: 'Looking up', actor: null }
+    : { key: UNKNOWN, label: 'Unknown', actor: null }
+}
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const moment = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+interface Author {
+  key: string
+  label: string
+  actor: Actor | null
+  added: number
+  removed: number
+  last: string // the newest day with a change of theirs
+}
+
+/** Everyone who added or removed something in the days given, most changes first. */
+function authors(changes: { day: string; added: Change[]; removed: Change[] }[], newest: string): Author[] {
+  const out = new Map<string, Author>()
+  for (const d of changes)
+    for (const [list, side] of [
+      [d.added, 'added'],
+      [d.removed, 'removed'],
+    ] as const)
+      for (const c of list) {
+        const who = author(c, d.day, newest)
+        const row = out.get(who.key) ?? { ...who, added: 0, removed: 0, last: d.day }
+        row[side] += 1
+        if (d.day > row.last) row.last = d.day
+        out.set(who.key, row)
+      }
+  // Known people and roles first; "Looking up" and "Unknown" at the end.
+  const rank = (a: Author) => (a.actor ? 0 : a.key === WAITING ? 1 : 2)
+  return [...out.values()].sort(
+    (a, b) => rank(a) - rank(b) || b.added + b.removed - (a.added + a.removed) || a.label.localeCompare(b.label),
+  )
+}
+
 // ---- the History page
 
 interface HistoryProps {
@@ -228,6 +299,7 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
   const [measure, setMeasure] = useState(MEASURES[0].key)
   const [hover, setHover] = useState<number | null>(null)
   const [all, setAll] = useState(false)
+  const [person, setPerson] = useState<string | null>(null) // Author.key: only their changes are listed
 
   const shown = last(days, range)
   const header = (
@@ -257,6 +329,16 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
     .reverse()
   const added = changes.reduce((n, d) => n + d.added.length, 0)
   const removed = changes.reduce((n, d) => n + d.removed.length, 0)
+  const who = authors(changes, newest.day)
+  const chosen = who.find((a) => a.key === person) ?? null
+  const mine = (c: Change, day: string) => !chosen || author(c, day, newest.day).key === chosen.key
+  const listed = changes
+    .map((d) => ({
+      ...d,
+      added: d.added.filter((c) => mine(c, d.day)),
+      removed: d.removed.filter((c) => mine(c, d.day)),
+    }))
+    .filter((d) => d.added.length || d.removed.length)
   const types = [...new Set(shown.flatMap((d) => Object.keys(d.by_type)))]
     .map((type) => ({ type, values: shown.map((d) => d.by_type[type] ?? 0) }))
     .sort((a, b) => b.values.at(-1)! - a.values.at(-1)! || a.type.localeCompare(b.type))
@@ -266,6 +348,7 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
     setRange(r)
     setHover(null)
     setAll(false)
+    setPerson(null)
   }
 
   return (
@@ -278,7 +361,7 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
           {long(first.day)} to {long(newest.day)}
           {shown.length < range && ` · ${shown.length} days recorded so far`}
         </span>
-        <Button variant="outline" size="sm" className="ml-auto" onClick={() => download(shown, types)}>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => download(shown, types, newest.day)}>
           <Download aria-hidden="true" />
           Export CSV
         </Button>
@@ -387,14 +470,69 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
         </DataTable>
       </Section>
 
+      {who.length > 0 && (
+        <Section
+          title="Who made changes"
+          count={who.filter((a) => a.actor).length}
+          hint="Click a row to list only their changes"
+          className="mb-4"
+        >
+          <DataTable>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Who</TableHead>
+                <TableHead>Kind</TableHead>
+                <TableHead className="text-right">Added</TableHead>
+                <TableHead className="text-right">Removed</TableHead>
+                <TableHead className="text-right">Last change</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {who.map((a) => (
+                <TableRow
+                  key={a.key}
+                  className={cn('cursor-pointer', person === a.key && 'bg-surface')}
+                  aria-selected={person === a.key}
+                  onClick={() => {
+                    setPerson(person === a.key ? null : a.key)
+                    setAll(false)
+                  }}
+                >
+                  <TableCell className={cn('text-s-500', !a.actor && 'text-muted-foreground')}>{a.label}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {a.actor ? KIND[a.actor.kind] + (a.actor.via ? ` · ${a.actor.via}` : '') : '-'}
+                  </TableCell>
+                  <TableCell className={cn(NUM, !a.added && 'text-muted-foreground')}>{a.added ? `+${a.added}` : '0'}</TableCell>
+                  <TableCell className={cn(NUM, !a.removed && 'text-muted-foreground')}>{a.removed ? `−${a.removed}` : '0'}</TableCell>
+                  <TableCell className={cn(NUM, 'text-muted-foreground')}>{short(a.last)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </DataTable>
+          <p className="border-t px-5 py-2.5 text-xs-400 text-muted-foreground">
+            From CloudTrail. A change made by a deploy pipeline shows the pipeline's role; a person is named when they
+            signed in through single sign-on. "Looking up" means CloudTrail has not shown the event yet, which can take
+            a quarter of an hour.
+          </p>
+        </Section>
+      )}
+
       <Section
         title="Added and removed"
-        count={changes.length}
-        hint={changes.length ? 'Point at a day to find it on the chart' : undefined}
+        count={listed.length}
+        hint={listed.length ? 'Point at a day to find it on the chart' : undefined}
+        action={
+          chosen && (
+            <Button variant="outline" size="sm" onClick={() => setPerson(null)}>
+              {chosen.label}
+              <X aria-hidden="true" />
+            </Button>
+          )
+        }
       >
-        {changes.length === 0 && <Empty>Nothing was added or removed in these {shown.length} days.</Empty>}
+        {listed.length === 0 && <Empty>Nothing was added or removed in these {shown.length} days.</Empty>}
         <ul>
-          {(all ? changes : changes.slice(0, CHANGES_SHOWN)).map((d) => (
+          {(all ? listed : listed.slice(0, CHANGES_SHOWN)).map((d) => (
             <li
               key={d.day}
               className={cn(
@@ -405,17 +543,33 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
               onMouseLeave={() => setHover(null)}
             >
               <span className="w-28 shrink-0 text-muted-foreground">{long(d.day)}</span>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <Changed sign="+" what="added" list={d.added} present={present} onOpen={onOpen} />
-                <Changed sign="−" what="removed" list={d.removed} present={present} onOpen={onOpen} />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Changed
+                  sign="+"
+                  what="added"
+                  list={d.added}
+                  day={d.day}
+                  newest={newest.day}
+                  present={present}
+                  onOpen={onOpen}
+                />
+                <Changed
+                  sign="−"
+                  what="removed"
+                  list={d.removed}
+                  day={d.day}
+                  newest={newest.day}
+                  present={present}
+                  onOpen={onOpen}
+                />
               </div>
             </li>
           ))}
         </ul>
-        {changes.length > CHANGES_SHOWN && (
+        {listed.length > CHANGES_SHOWN && (
           <div className="border-t px-5 py-3 text-s-400">
             <TextButton onClick={() => setAll(!all)}>
-              {all ? 'Show fewer' : `Show all ${changes.length} days`}
+              {all ? 'Show fewer' : `Show all ${listed.length} days`}
             </TextButton>
           </div>
         )}
@@ -427,20 +581,62 @@ export function HistoryPage({ days, tag, present, onOpen, onFilter }: HistoryPro
 interface ChangedProps {
   sign: string
   what: string
-  list: TrendDay['added']
+  list: Change[]
+  day: string
+  newest: string // the newest day recorded: a change from it or the day before may still be looked up
   present: Set<string>
   onOpen: (id: string) => void
 }
 
-/** One line of a day: how many, then their names. A name still in the snapshot opens its details. */
-function Changed({ sign, what, list, present, onOpen }: ChangedProps) {
-  const [all, setAll] = useState(false)
+/** One side of a day, one line per author: how many, by whom and when, then the names. A name still in the
+    snapshot opens its details. */
+function Changed({ sign, what, list, day, newest, present, onOpen }: ChangedProps) {
   if (list.length === 0) return null
+  const groups = new Map<string, { who: ReturnType<typeof author>; list: Change[] }>()
+  for (const c of list) {
+    const who = author(c, day, newest)
+    groups.set(who.key, { who, list: [...(groups.get(who.key)?.list ?? []), c] })
+  }
+  return (
+    <>
+      {[...groups.values()].map(({ who, list: theirs }) => (
+        <ChangedBy key={who.key} sign={sign} what={what} list={theirs} who={who} present={present} onOpen={onOpen} />
+      ))}
+    </>
+  )
+}
+
+interface ChangedByProps {
+  sign: string
+  what: string
+  list: Change[]
+  who: ReturnType<typeof author>
+  present: Set<string>
+  onOpen: (id: string) => void
+}
+
+function ChangedBy({ sign, what, list, who, present, onOpen }: ChangedByProps) {
+  const [all, setAll] = useState(false)
+  const times = [...new Set(list.flatMap((c) => (c.by ? [clock(c.by.at)] : [])))]
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <span className="w-24 shrink-0 font-mono tabular-nums">
         {sign}
         {list.length} {what}
+      </span>
+      <span
+        className={cn('inline-flex items-center gap-1.5', who.actor ? 'text-foreground' : 'text-muted-foreground')}
+        title={
+          who.actor
+            ? `${KIND[who.actor.kind]}${who.actor.via ? ` (${who.actor.via})` : ''} · ${who.actor.event} · ${moment(who.actor.at)}`
+            : who.key === WAITING
+              ? 'CloudTrail has not shown this event yet. It is looked up again on every refresh.'
+              : 'CloudTrail had no event for this change.'
+        }
+      >
+        <span className="text-muted-foreground">by</span>
+        <span className="text-s-500">{who.label}</span>
+        {times.length === 1 && <span className="font-mono text-xs-400 text-muted-foreground">{times[0]}</span>}
       </span>
       {(all ? list : list.slice(0, NAMES_SHOWN)).map((c) => (
         <span key={c.id} className="inline-flex min-w-0 items-center gap-1.5">
@@ -600,9 +796,10 @@ function Spark({ days, values, label }: { days: TrendDay[]; values: number[]; la
 }
 
 /** The days shown as a CSV file: one row per day, one column per count and per type. */
-function download(days: TrendDay[], types: { type: string }[]) {
+function download(days: TrendDay[], types: { type: string }[], newest: string) {
   const cell = (text: string) => `"${text.replace(/"/g, '""')}"`
-  const names = (list: TrendDay['added']) => cell(list.map((c) => `${c.type} ${c.name}`).join('; '))
+  const names = (list: Change[], day: string) =>
+    cell(list.map((c) => `${c.type} ${c.name} (by ${author(c, day, newest).label})`).join('; '))
   const head = ['day', 'resources', 'not_tagged', 'need_attention', ...types.map((t) => t.type), 'added', 'removed']
   const rows = days.map((d) =>
     [
@@ -611,8 +808,8 @@ function download(days: TrendDay[], types: { type: string }[]) {
       d.untagged,
       d.attention,
       ...types.map((t) => d.by_type[t.type] ?? 0),
-      names(d.added),
-      names(d.removed),
+      names(d.added, d.day),
+      names(d.removed, d.day),
     ].join(','),
   )
   const url = URL.createObjectURL(new Blob([[head.join(','), ...rows].join('\n') + '\n'], { type: 'text/csv' }))
