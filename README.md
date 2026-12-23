@@ -64,6 +64,8 @@ accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
 - **Map** of how resources connect: load balancer to service, service to database, queue to dead-letter queue.
 - **Cost** from Cost Explorer: month to date, a projection for the month, last month and the last 30 days, by tag and
   by AWS service, with the share that is not tagged.
+- **History**: resource, untagged and unhealthy counts per day for the last 90 days, by type, with the names of
+  what was added or removed each day. Export it as CSV.
 - **Access**: who can get in (IAM users, single sign-on, other AWS accounts, GitHub Actions), which logins need a
   look (no MFA, old access keys, unused for 90 days), and security groups open to the internet.
 - **Read-only and safe**: it only calls `Describe`, `List` and `Get` APIs. The UI reads a saved snapshot, so
@@ -160,8 +162,9 @@ docker run -d --name infraglance -p 8080:8080 \
 - Give the task or pod an IAM role with the [policy above](docs/iam-policy.json). No keys are needed.
 - Put the config YAML in the `INFRAGLANCE_CONFIG_YAML` environment variable, or mount it at
   `/etc/infraglance/config.yaml`.
-- Use `/healthz` as the health check. Storage is optional: without a volume, the first page load after a restart
-  waits for one refresh.
+- Use `/healthz` as the health check.
+- Mount a persistent volume at `/data` to keep the history across restarts. Without one everything else still
+  works, but the history starts again on each restart.
 
 </details>
 
@@ -188,7 +191,7 @@ need a backup.
 |---|---|---|
 | `INFRAGLANCE_CONFIG` | `/etc/infraglance/config.yaml` | Path of the config file. |
 | `INFRAGLANCE_CONFIG_YAML` | | The config as YAML text, for platforms where mounting a file is awkward. |
-| `INFRAGLANCE_DATA_DIR` | `/data` | Where the snapshot is kept. |
+| `INFRAGLANCE_DATA_DIR` | `/data` | Where the snapshot and the daily history are kept. |
 | `AWS_PROFILE`, `AWS_*` | | The usual AWS SDK settings, used when there is no instance or task role. |
 
 ## How it works
@@ -250,7 +253,7 @@ Ideas we would like to add next. Open an issue if you need one of these, or some
 - More services: Lambda, DynamoDB, ElastiCache, S3, API Gateway and CloudFront.
 - Notifications to Slack when something goes down.
 - Right-sizing hints from the 24-hour metrics, such as a database that never goes above 10% CPU.
-- A history of what changed between snapshots.
+- Who added or removed each resource in the history, from CloudTrail.
 
 ## Contributing
 
