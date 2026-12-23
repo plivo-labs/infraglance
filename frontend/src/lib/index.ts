@@ -1,4 +1,4 @@
-import type { Health, Metric, Resource, Snapshot } from '../api'
+import type { Change, Day, Health, Metric, Resource, Snapshot } from '../api'
 
 export const HEALTH: Record<Health, { label: string; icon: string }> = {
   ok: { label: 'Healthy', icon: '✓' },
@@ -58,6 +58,49 @@ export function scope(s: Snapshot, account: string): Snapshot {
       exposures: s.access.exposures.filter((e) => e.account === account),
     },
   }
+}
+
+/** One day of the history: the accounts in view, added up. */
+export interface TrendDay {
+  day: string // YYYY-MM-DD
+  resources: number
+  untagged: number
+  attention: number // down or degraded
+  by_type: Record<string, number>
+  added: Change[]
+  removed: Change[]
+}
+
+/** The history as one row per day, oldest first, for one account or ('' =) all of them together. */
+export function trend(history: Day[], account: string): TrendDay[] {
+  const days = new Map<string, TrendDay>()
+  for (const d of history) {
+    if (account && d.account !== account) continue
+    const sum = days.get(d.day) ?? {
+      day: d.day,
+      resources: 0,
+      untagged: 0,
+      attention: 0,
+      by_type: {},
+      added: [],
+      removed: [],
+    }
+    sum.resources += d.resources
+    sum.untagged += d.untagged
+    sum.attention += (d.by_health.bad ?? 0) + (d.by_health.warn ?? 0)
+    for (const [type, n] of Object.entries(d.by_type)) sum.by_type[type] = (sum.by_type[type] ?? 0) + n
+    sum.added.push(...d.added)
+    sum.removed.push(...d.removed)
+    days.set(d.day, sum)
+  }
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day))
+}
+
+/** A round number near the given size: 1, 2 or 5 times a power of ten. */
+export function niceStep(rough: number): number {
+  const power = 10 ** Math.floor(Math.log10(Math.max(rough, 0.01)))
+  const unit = rough / power
+  return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power
 }
 
 /** True when the rows come from more than one account, so each row has to say which. */
