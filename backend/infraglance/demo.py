@@ -3,12 +3,14 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 
+from infraglance import history as daily
 from infraglance import metrics
 from infraglance.models import (
     Access,
     Connection,
     Cost,
     CostLine,
+    Day,
     DayCost,
     Exposure,
     Login,
@@ -294,3 +296,43 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
         cost=_cost(now),
         access=_access(now),
     )
+
+
+# What happened to the shop over the last three months, so the trend has a story: it grew, a load test came
+# and went, and the untagged were tagged one by one.
+# days ago, what appeared, what went away, what was given its tag
+_LOAD_TEST = [f"load-gen-{n}" for n in range(1, 6)]
+_EVENTS = [
+    (83, ["scheduler", "scheduler-queue"], [], []),
+    (71, [], [], ["node-1", "node-2"]),
+    (64, ["notifications", "notification-events"], [], []),
+    (52, [], [], ["checkout-db"]),
+    (41, ["load-test"], [], []),
+    (24, _LOAD_TEST, [], []),
+    (20, [], _LOAD_TEST, []),
+    (15, [], [], ["orders-dlq"]),
+    (12, ["media", "media-jobs"], [], []),
+    (5, [], [], ["search-db"]),
+]
+
+
+def history(now: datetime, group_by_tag: str) -> list[Day]:
+    """Made-up days that end at what the demo snapshot shows today."""
+    gone = [
+        Resource(id=id_, type="ec2", name=id_, account=ACCOUNT, region=REGION, health="ok", status="Running")
+        for id_ in _LOAD_TEST
+    ]
+    appeared = {id_: ago for ago, ids, _, _ in _EVENTS for id_ in ids}
+    left = {id_: ago for ago, _, ids, _ in _EVENTS for id_ in ids}
+    tagged = {id_: ago for ago, _, _, ids in _EVENTS for id_ in ids}
+    ever = [*snapshot(now, group_by_tag).resources, *gone]
+    days, before = [], None
+    for ago in range(daily.KEEP_DAYS - 1, -1, -1):
+        there = [
+            r.model_copy(update={"group": None}) if ago > tagged.get(r.id, ago) else r
+            for r in ever
+            if left.get(r.id, -1) < ago <= appeared.get(r.id, ago)
+        ]
+        days.append(daily.summarise((now - timedelta(days=ago)).date(), ACCOUNT, there, before))
+        before = daily.known(there)
+    return days
