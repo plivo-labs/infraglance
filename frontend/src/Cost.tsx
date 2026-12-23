@@ -5,7 +5,7 @@ import type { CostLine, Snapshot } from './api'
 import { DataTable, Empty, NUM, PageHeader, Section, Stat, Stats, StatusTag } from './components'
 import { Card } from './components/ui/card'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
-import { type Filters, NO_FILTERS, NOT_TAGGED, usd } from './lib'
+import { type Filters, niceStep, NO_FILTERS, NOT_TAGGED, usd } from './lib'
 import { cn } from './lib/utils'
 
 interface Props {
@@ -264,11 +264,4 @@ function DailyChart({ days }: { days: { day: string; amount: number }[] }) {
       )}
     </div>
   )
-}
-
-/** A round number near the given size: 1, 2 or 5 times a power of ten. */
-function niceStep(rough: number): number {
-  const power = 10 ** Math.floor(Math.log10(Math.max(rough, 0.01)))
-  const unit = rough / power
-  return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power
 }

@@ -152,6 +152,7 @@ def test_collect_once_reads_every_service(ctx):
     snapshot = collect.collect_once(CFG)
     assert [r.name for r in snapshot.resources] == ["q"]
     assert (snapshot.demo, snapshot.group_by_tag, snapshot.errors) == (False, "Service", [])
+    assert snapshot.incomplete == []
 
 
 def test_one_failing_collector_is_recorded_and_the_rest_still_run(ctx, monkeypatch):
@@ -160,6 +161,7 @@ def test_one_failing_collector_is_recorded_and_the_rest_still_run(ctx, monkeypat
     snapshot = collect.collect_once(CFG)
     assert [r.name for r in snapshot.resources] == ["q"]
     assert len(snapshot.errors) == 1 and snapshot.errors[0].startswith(f"dev {REGION} rds: ")
+    assert snapshot.incomplete == ["dev"]  # so the day's history is not taken from this run
 
 
 def test_nothing_collected_is_a_failure_so_the_last_snapshot_is_kept(ctx, monkeypatch):

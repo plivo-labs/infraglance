@@ -6,14 +6,15 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
-from infraglance import __version__, config
+from infraglance import __version__, config, demo
 from infraglance.collect import run_forever
-from infraglance.models import Snapshot
+from infraglance.models import Day, Snapshot
 from infraglance.store import Store
 
 
@@ -52,6 +53,13 @@ def create_app(cfg: config.Config | None = None) -> FastAPI:
         if latest is None:
             raise HTTPException(503, "No snapshot yet: the first collection is still running.")
         return latest
+
+    @app.get("/api/history")
+    def history() -> list[Day]:
+        """One row per account per day, oldest first, for as long as history is kept."""
+        if cfg.demo:
+            return demo.history(datetime.now(UTC), cfg.group_by_tag)
+        return store.history()
 
     ui = Path(os.environ.get("INFRAGLANCE_UI_DIR", "ui"))
     if ui.is_dir():  # the built frontend; absent in backend-only development
