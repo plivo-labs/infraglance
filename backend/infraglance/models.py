@@ -115,6 +115,27 @@ class Access(BaseModel):
     exposures: list[Exposure]
 
 
+class Change(BaseModel):
+    """A resource that appeared or went away from one day to the next."""
+
+    id: str  # Resource.id
+    type: str
+    name: str
+
+
+class Day(BaseModel):
+    """One account's counts on one day. This is the history: the snapshot itself is replaced on every run."""
+
+    day: date  # UTC
+    account: str
+    resources: int
+    untagged: int  # carry no grouping tag
+    by_type: dict[str, int]
+    by_health: dict[Health, int]
+    added: list[Change] = []  # were not there on the day recorded before this one
+    removed: list[Change] = []
+
+
 class Snapshot(BaseModel):
     collected_at: datetime
     demo: bool = False
@@ -125,3 +146,5 @@ class Snapshot(BaseModel):
     cost: Cost | None = None  # None = not collected: switched off, or Cost Explorer has not answered yet
     access: Access | None = None  # None = switched off
     errors: list[str] = []  # collectors that failed in this run; their resources are missing
+    # Accounts where a resource collector failed, so their counts are short in this run.
+    incomplete: list[str] = []
