@@ -7,6 +7,7 @@ from infraglance import history as daily
 from infraglance import metrics
 from infraglance.models import (
     Access,
+    Actor,
     Connection,
     Cost,
     CostLine,
@@ -302,6 +303,10 @@ def snapshot(now: datetime, group_by_tag: str) -> Snapshot:
 # and went, and the untagged were tagged one by one.
 # days ago, what appeared, what went away, what was given its tag
 _LOAD_TEST = [f"load-gen-{n}" for n in range(1, 6)]
+# What the shop had before a clean-up two days ago, on the busiest day: some people removed things while others
+# added things, so the history shows several authors on one day.
+_RETIRED = [("legacy-worker", "ecs"), ("legacy-queue", "sqs"), ("node-3", "ec2"), ("legacy-cron", "ecs")]
+_MIXED_DAY = 2
 _EVENTS = [
     (83, ["scheduler", "scheduler-queue"], [], []),
     (71, [], [], ["node-1", "node-2"]),
@@ -313,14 +318,15 @@ _EVENTS = [
     (15, [], [], ["orders-dlq"]),
     (12, ["media", "media-jobs"], [], []),
     (5, [], [], ["search-db"]),
+    (_MIXED_DAY, ["jumpbox", "order-worker"], [id_ for id_, _ in _RETIRED], []),
 ]
 
 
 def history(now: datetime, group_by_tag: str) -> list[Day]:
     """Made-up days that end at what the demo snapshot shows today."""
     gone = [
-        Resource(id=id_, type="ec2", name=id_, account=ACCOUNT, region=REGION, health="ok", status="Running")
-        for id_ in _LOAD_TEST
+        Resource(id=id_, type=type_, name=id_, account=ACCOUNT, region=REGION, health="ok", status="Running")
+        for id_, type_ in [*((id_, "ec2") for id_ in _LOAD_TEST), *_RETIRED]
     ]
     appeared = {id_: ago for ago, ids, _, _ in _EVENTS for id_ in ids}
     left = {id_: ago for ago, _, ids, _ in _EVENTS for id_ in ids}
@@ -333,6 +339,49 @@ def history(now: datetime, group_by_tag: str) -> list[Day]:
             for r in ever
             if left.get(r.id, -1) < ago <= appeared.get(r.id, ago)
         ]
-        days.append(daily.summarise((now - timedelta(days=ago)).date(), ACCOUNT, there, before))
+        day = daily.summarise((now - timedelta(days=ago)).date(), ACCOUNT, there, before)
+        for added, changes in ((True, day.added), (False, day.removed)):
+            for change in changes:
+                change.by = _who(change.id, added, now - timedelta(days=ago))
+                change.looked_up = True
+        days.append(day)
         before = daily.known(there)
     return days
+
+
+# Made-up people and pipelines, so the history shows who made each change: the load tests were run by hand,
+# everything else came from the deploy pipeline.
+_KIND = {id_: type_ for id_, type_, *_ in _RESOURCES}
+_CREATE = {"ecs": "CreateService", "sqs": "CreateQueue", "rds": "CreateDBInstance", "alb": "CreateLoadBalancer"}
+
+
+# On the mixed day: who did each change and when (UTC). legacy-cron has no author, as when CloudTrail has no
+# event for it.
+_MIXED = {
+    "jumpbox": ("person", "alex@example.com", "Developer", (10, 22)),
+    "order-worker": ("role", "terraform-deploy", None, (11, 48)),
+    "legacy-worker": ("person", "jordan@example.com", "Admin", (14, 5)),
+    "legacy-queue": ("person", "jordan@example.com", "Admin", (14, 9)),
+    "node-3": ("service", "autoscaling.amazonaws.com", None, (3, 40)),
+}
+_DELETE = {"ecs": "DeleteService", "sqs": "DeleteQueue", "ec2": "TerminateInstances"}
+
+
+def _who(id_: str, added: bool, when: datetime) -> Actor | None:
+    at = when.replace(hour=7, minute=12, second=0, microsecond=0)
+    if id_ in _MIXED:
+        kind, name, via, (hour, minute) = _MIXED[id_]
+        type_ = _KIND.get(id_) or dict(_RETIRED)[id_]
+        event = _CREATE.get(type_, "RunInstances") if added else _DELETE[type_]
+        return Actor(kind=kind, name=name, via=via, at=at.replace(hour=hour, minute=minute), event=event)
+    if id_ == "legacy-cron":
+        return None
+    if id_ in _LOAD_TEST or id_ == "load-test":
+        return Actor(
+            kind="person",
+            name="alex@example.com",
+            via="Developer",
+            at=at,
+            event="RunInstances" if added else "TerminateInstances",
+        )
+    return Actor(kind="role", name="terraform-deploy", at=at, event=_CREATE.get(_KIND.get(id_, "ec2"), "RunInstances"))
