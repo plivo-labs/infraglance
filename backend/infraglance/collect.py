@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-from infraglance import access, aws, cost, demo, health, metrics
+from infraglance import access, aws, changed_by, cost, demo, health, metrics
 from infraglance.collectors import COLLECTORS, Collected, Context, Facts
 from infraglance.collectors.base import parallel
 from infraglance.config import Config
@@ -217,4 +217,13 @@ async def run_forever(cfg: Config, store: Store) -> None:
             )
         except Exception:
             log.exception("collection failed; keeping the last snapshot")
+        if cfg.changed_by and not cfg.demo:
+            try:
+                pending = await asyncio.to_thread(store.pending, datetime.now(UTC).date())
+                if pending:
+                    found = await asyncio.to_thread(changed_by.lookup, cfg, pending, datetime.now(UTC).date())
+                    await asyncio.to_thread(store.attribute, found)
+                    log.info("looked up who made %d of %d changes", sum(f[4] is not None for f in found), len(pending))
+            except Exception:
+                log.exception("looking up who made the day's changes failed")
         await asyncio.sleep(cfg.poll_interval_minutes * 60)

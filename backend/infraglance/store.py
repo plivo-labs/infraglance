@@ -5,7 +5,7 @@ import json
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from infraglance import history
@@ -53,6 +53,12 @@ class Store:
             ).fetchone()
             before = {c["id"]: Change(**c) for c in json.loads(last[1])} if last else None
             day = history.summarise(today, account, resources, before)
+            # Today's row is rewritten on every run; who made a change, once found, is kept.
+            earlier = db.execute(
+                "SELECT body FROM history WHERE day = ? AND account = ?", (today.isoformat(), account)
+            ).fetchone()
+            if earlier:
+                day = _keep_who(day, Day.model_validate_json(earlier[0]))
             db.execute(
                 "INSERT OR REPLACE INTO history (day, account, body, known) VALUES (?, ?, ?, ?)",
                 (
@@ -67,6 +73,46 @@ class Store:
         oldest = today - timedelta(days=history.KEEP_DAYS - 1)
         db.execute("DELETE FROM history WHERE day < ?", (oldest.isoformat(),))
 
+    def pending(self, today: date) -> list[tuple[date, str, bool, Change, date]]:
+        """Changes from today and yesterday whose author is not known yet, newest first, as
+        (day, account, added, change, the day recorded before it). Older ones are left as they are."""
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT day, account, body FROM history ORDER BY account, day").fetchall()
+        out, previous = [], {}
+        for day_text, account, body in rows:
+            day = date.fromisoformat(day_text)
+            since, previous[account] = previous.get(account, day), day
+            if day < today - timedelta(days=1):
+                continue
+            row = Day.model_validate_json(body)
+            for added, changes in ((True, row.added), (False, row.removed)):
+                out += [(day, account, added, c, since) for c in changes if c.by is None and not c.looked_up]
+        return sorted(out, key=lambda p: p[0], reverse=True)
+
+    def attribute(self, found: list[tuple]) -> None:
+        """Records who made each change: (day, account, added, change id, actor or None, final). An unknown
+        author is only recorded when `final`, so it is asked again on the next run otherwise."""
+        by_row = defaultdict(list)
+        for day, account, added, id_, who, final in found:
+            if who is not None or final:
+                by_row[day, account].append((added, id_, who))
+        with closing(self._connect()) as db, db:
+            for (day, account), answers in by_row.items():
+                row = db.execute(
+                    "SELECT body FROM history WHERE day = ? AND account = ?", (day.isoformat(), account)
+                ).fetchone()
+                if not row:
+                    continue
+                parsed = Day.model_validate_json(row[0])
+                for added, id_, who in answers:
+                    for c in parsed.added if added else parsed.removed:
+                        if c.id == id_:
+                            c.by, c.looked_up = who, who is None
+                db.execute(
+                    "UPDATE history SET body = ? WHERE day = ? AND account = ?",
+                    (parsed.model_dump_json(), day.isoformat(), account),
+                )
+
     def latest(self) -> Snapshot | None:
         with closing(self._connect()) as db:
             row = db.execute("SELECT body FROM snapshot WHERE id = 1").fetchone()
@@ -77,3 +123,13 @@ class Store:
         with closing(self._connect()) as db:
             rows = db.execute("SELECT body FROM history ORDER BY day, account").fetchall()
         return [Day.model_validate_json(body) for (body,) in rows]
+
+
+def _keep_who(day: Day, earlier: Day) -> Day:
+    """`day` with the authors already found for the same changes in `earlier`, the same day's previous row."""
+    known = {(True, c.id): c for c in earlier.added} | {(False, c.id): c for c in earlier.removed}
+    for added, changes in ((True, day.added), (False, day.removed)):
+        for c in changes:
+            if old := known.get((added, c.id)):
+                c.by, c.looked_up = old.by, old.looked_up
+    return day

@@ -115,12 +115,26 @@ class Access(BaseModel):
     exposures: list[Exposure]
 
 
+class Actor(BaseModel):
+    """Who made a change, as CloudTrail recorded it."""
+
+    # a person signed in through single sign-on, an IAM user, the root user, a role (a deploy pipeline, say),
+    # or an AWS service acting on its own (auto scaling)
+    kind: Literal["person", "user", "root", "role", "service"]
+    name: str  # an email, a user or role name, or a service such as "autoscaling.amazonaws.com"
+    via: str | None = None  # how a person got in: the single sign-on permission set
+    at: datetime
+    event: str  # "RunInstances", "DeleteQueue", ...
+
+
 class Change(BaseModel):
     """A resource that appeared or went away from one day to the next."""
 
     id: str  # Resource.id
     type: str
     name: str
+    by: Actor | None = None
+    looked_up: bool = False  # CloudTrail was asked and had nothing; by stays None
 
 
 class Day(BaseModel):

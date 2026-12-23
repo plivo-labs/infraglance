@@ -104,10 +104,22 @@ export interface Snapshot {
   errors: string[]
 }
 
+/** Who made a change, as CloudTrail recorded it. */
+export interface Actor {
+  // a person through single sign-on, an IAM user, the root user, a role (a deploy pipeline), or an AWS service
+  kind: 'person' | 'user' | 'root' | 'role' | 'service'
+  name: string
+  via: string | null // a person's single sign-on permission set
+  at: string
+  event: string // "RunInstances", "DeleteQueue", ...
+}
+
 export interface Change {
   id: string // Resource.id
   type: string
   name: string
+  by: Actor | null
+  looked_up: boolean // CloudTrail had nothing, so `by` stays null
 }
 
 /** One account's counts on one day: the history kept after the snapshot itself is replaced. */

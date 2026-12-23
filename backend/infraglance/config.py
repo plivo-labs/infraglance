@@ -31,6 +31,7 @@ class Config(BaseModel):
     cost_refresh_hours: int = Field(24, ge=0)  # 0 = never ask Cost Explorer
     access: bool = True  # read IAM logins and security group rules open to the internet
     metrics: bool = True  # read how busy each resource has been from CloudWatch
+    changed_by: bool = True  # look up in CloudTrail who added or removed each resource in the history
     # Limits past which a resource counts as degraded, over the built-in ones: {"rds.cpu": 90}. null = never judge.
     thresholds: dict[str, float | None] = {}
     group_by_tag: str = "service"
