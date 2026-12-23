@@ -17,14 +17,17 @@ import {
   TypeTag,
 } from './components'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
-import { count, type Filters, groups, HEALTH, NO_FILTERS, NOT_TAGGED, usd } from './lib'
+import { count, type Filters, groups, HEALTH, NO_FILTERS, NOT_TAGGED, type TrendDay, usd } from './lib'
 import { cn } from './lib/utils'
+import { Trend } from './Trend'
 
 interface Props {
   snapshot: Snapshot
+  days: TrendDay[] // the history, oldest first
   onFilter: (f: Filters) => void
   onOpen: (id: string) => void
   onMap: () => void
+  onHistory: () => void
 }
 
 const ATTENTION_LIMIT = 6
@@ -32,7 +35,7 @@ const RING_ORDER: Health[] = ['ok', 'warn', 'bad', 'off']
 const ROW =
   'flex w-full items-center gap-3 px-5 text-left transition-colors duration-(--duration-fast) outline-none hover:bg-surface focus-visible:bg-surface disabled:pointer-events-none disabled:opacity-50'
 
-export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
+export function Overview({ snapshot, days, onFilter, onOpen, onMap, onHistory }: Props) {
   const all = snapshot.resources
   const byGroup = groups(all)
   const untagged = all.filter((r) => r.group === null)
@@ -84,6 +87,8 @@ export function Overview({ snapshot, onFilter, onOpen, onMap }: Props) {
           onClick={onMap}
         />
       </Stats>
+
+      <Trend days={days} onHistory={onHistory} />
 
       <div className="mb-6 grid gap-4 xl:grid-cols-3">
         <Section title="Health">

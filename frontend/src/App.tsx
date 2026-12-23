@@ -1,4 +1,5 @@
 import {
+  ChartLine,
   CircleDollarSign,
   LayoutDashboard,
   type LucideIcon,
@@ -12,7 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { AccessPage } from './Access'
-import { getMeta, getSnapshot, type Meta, type Snapshot } from './api'
+import { type Day, getHistory, getMeta, getSnapshot, type Meta, type Snapshot } from './api'
 import { Notice, StatusDot, TypeTag } from './components'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
@@ -22,17 +23,19 @@ import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs'
 import { CostPage } from './Cost'
 import { Drawer } from './Drawer'
 import { Inventory } from './Inventory'
-import { ago, type Filters, NO_FILTERS, NOT_LINKED, scope, search, severalAccounts } from './lib'
+import { ago, type Filters, NO_FILTERS, NOT_LINKED, scope, search, severalAccounts, trend } from './lib'
 import { cn } from './lib/utils'
 import { InfraMap } from './Map'
 import { Overview } from './Overview'
+import { HistoryPage } from './Trend'
 
-type Page = 'overview' | 'map' | 'inventory' | 'cost' | 'access'
+type Page = 'overview' | 'map' | 'inventory' | 'history' | 'cost' | 'access'
 
 const NAV: { page: Page; label: string; icon: LucideIcon }[] = [
   { page: 'overview', label: 'Overview', icon: LayoutDashboard },
   { page: 'map', label: 'Map', icon: Share2 },
   { page: 'inventory', label: 'Inventory', icon: Rows3 },
+  { page: 'history', label: 'History', icon: ChartLine },
   { page: 'cost', label: 'Cost', icon: CircleDollarSign },
   { page: 'access', label: 'Access', icon: Lock },
 ]
@@ -61,12 +64,13 @@ function remembered(key: string): string {
   }
 }
 
-const PAGES: Page[] = ['overview', 'map', 'inventory', 'cost', 'access']
+const PAGES: Page[] = ['overview', 'map', 'inventory', 'history', 'cost', 'access']
 const pageFromHash = (): Page => PAGES.find((p) => location.hash === `#${p}`) ?? 'overview'
 
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null)
   const [whole, setWhole] = useState<Snapshot | null>(null)
+  const [history, setHistory] = useState<Day[]>([])
   const [chosen, setChosen] = useState(() => remembered(ACCOUNT_KEY))
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState<Page>(pageFromHash)
@@ -84,11 +88,13 @@ export function App() {
   useEffect(() => {
     let stop = false
     const load = () =>
-      Promise.all([getMeta(), getSnapshot()])
-        .then(([m, s]) => {
+      // The history is an extra: without it the trend is empty and everything else still shows.
+      Promise.all([getMeta(), getSnapshot(), getHistory().catch(() => [])])
+        .then(([m, s, h]) => {
           if (stop) return
           setMeta(m)
           setWhole(s)
+          setHistory(h)
           setError(null)
         })
         .catch((e: Error) => {
@@ -133,6 +139,8 @@ export function App() {
   // '' = every account. A remembered account that is no longer configured counts as every account.
   const account = meta?.accounts.includes(chosen) ? chosen : ''
   const snapshot = useMemo(() => whole && scope(whole, account), [whole, account])
+  const days = useMemo(() => trend(history, account), [history, account])
+  const present = useMemo(() => new Set(snapshot?.resources.map((r) => r.id)), [snapshot])
   const pick = (a: string) => {
     try {
       localStorage.setItem(ACCOUNT_KEY, a)
@@ -328,7 +336,23 @@ export function App() {
                 </div>
               )}
               {page === 'overview' && (
-                <Overview snapshot={snapshot} onFilter={showFiltered} onOpen={setOpenId} onMap={() => go('map')} />
+                <Overview
+                  snapshot={snapshot}
+                  days={days}
+                  onFilter={showFiltered}
+                  onOpen={setOpenId}
+                  onMap={() => go('map')}
+                  onHistory={() => go('history')}
+                />
+              )}
+              {page === 'history' && (
+                <HistoryPage
+                  days={days}
+                  tag={snapshot.group_by_tag}
+                  present={present}
+                  onOpen={setOpenId}
+                  onFilter={showFiltered}
+                />
               )}
               {page === 'map' && (
                 <InfraMap
