@@ -65,10 +65,10 @@ accounts, see [Connect your AWS accounts](#connect-your-aws-accounts).
 - **Cost** from Cost Explorer: month to date, a projection for the month, last month and the last 30 days, by tag and
   by AWS service, with the share that is not tagged.
 - **History**: resource, untagged and unhealthy counts per day for the last 90 days, by type, with the names of
-  what was added or removed each day. Export it as CSV.
+  what was added or removed each day and who did it (from CloudTrail). Export it as CSV.
 - **Access**: who can get in (IAM users, single sign-on, other AWS accounts, GitHub Actions), which logins need a
   look (no MFA, old access keys, unused for 90 days), and security groups open to the internet.
-- **Read-only and safe**: it only calls `Describe`, `List` and `Get` APIs. The UI reads a saved snapshot, so
+- **Read-only and safe**: it only calls `Describe`, `List`, `Get` and `Lookup` APIs. The UI reads a saved snapshot, so
   opening the page never calls AWS.
 - **One container**: a Python API, a React UI and a SQLite file. No database server or agents to run.
 
@@ -107,7 +107,7 @@ first page you open, and it tells you where to look next.
 ## Connect your AWS accounts
 
 **1. Give it read access.** [docs/iam-policy.json](docs/iam-policy.json) is the smallest policy that covers
-everything. Drop the `CostOptional` or `AccessOptional` statements if you switch those pages off. The AWS managed
+everything. Drop the `CostOptional`, `AccessOptional` or `ChangedByOptional` statements if you switch those off. The AWS managed
 `ReadOnlyAccess` policy also works.
 
 To read several accounts, create a role with this policy in each one. The identity Infraglance runs as needs
@@ -180,6 +180,7 @@ you already use. To upgrade, pull the new image and restart; the version is show
 | `group_by_tag` | `service` | Resources are grouped, and cost is reported, by the value of this tag. |
 | `cost_refresh_hours` | `24` | How often cost is read from AWS Cost Explorer, which bills $0.01 per request (four per account per refresh). `0` switches cost off. |
 | `access` | `true` | Read IAM logins (users, keys, roles others may assume) and security group rules open to the internet. |
+| `changed_by` | `true` | Look up in CloudTrail who added or removed each resource in the history. Free: it uses the 90 days of events CloudTrail keeps without a trail, and only for resources that changed. |
 | `metrics` | `true` | Read how busy each resource has been over the last 24 hours from CloudWatch, which bills $0.01 per 1,000 metrics read (two to five per resource on every refresh; stopped resources are left out). |
 | `thresholds` | | Limits past which a resource counts as degraded, replacing the built-in ones: `rds.cpu` (80, percent), `rds.free_memory` (1 GB, in bytes), `rds.free_storage` (10, percent of the disk), `sqs.oldest_message` (3600, seconds), `alb.errors` (1, percent of requests). Any other metric can be given one, such as `ecs.memory`. `null` shows the number without judging it. |
 | `accounts` | | The accounts and regions to read. `role_arn` is optional: without it the process's own credentials are used. |
@@ -213,7 +214,7 @@ flowchart LR
 ## FAQ
 
 **Can it change or break anything in my account?**
-No. It only calls read-only `Describe`, `List` and `Get` APIs, and the [IAM policy](docs/iam-policy.json) has no
+No. It only calls read-only `Describe`, `List`, `Get` and `Lookup` APIs, and the [IAM policy](docs/iam-policy.json) has no
 write actions in it. Opening the page never calls AWS either: it reads the last saved snapshot.
 
 **What does it cost to run?**
@@ -253,7 +254,6 @@ Ideas we would like to add next. Open an issue if you need one of these, or some
 - More services: Lambda, DynamoDB, ElastiCache, S3, API Gateway and CloudFront.
 - Notifications to Slack when something goes down.
 - Right-sizing hints from the 24-hour metrics, such as a database that never goes above 10% CPU.
-- Who added or removed each resource in the history, from CloudTrail.
 
 ## Contributing
 
